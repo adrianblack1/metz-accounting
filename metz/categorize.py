@@ -2,11 +2,14 @@
 
 Order of authority for every bank/card line:
   1. transfer-match  - both sides of an internal transfer were uploaded (deterministic)
-  2. memory          - the client previously approved this merchant -> account (no AI cost)
-  3. rules           - deterministic accounting rules + merchant knowledge base
-  4. AI              - only for what is left, batched, constrained to the chart's account codes
-  5. guardrails      - code re-checks every proposal (AI *and* rules) and can veto it
-  6. calibration     - transparent confidence factors; below threshold -> human review
+  2. AR match        - a deposit that pays an uploaded sales invoice clears the receivable
+  3. memory          - the client previously approved this merchant -> account (no AI cost)
+  4. rules           - deterministic accounting rules + merchant knowledge base
+  5. history         - the client's own ledger history (accounting export), exact merchant only
+  6. AI              - only for what is left, batched, constrained to the chart's account codes
+  7. research        - controlled web research on still-unknown merchants, then re-classified
+  8. guardrails      - code re-checks every proposal (AI *and* rules) and can veto it
+  9. calibration     - transparent confidence factors; below threshold -> human review
 Receipts/invoices are classified line-by-line so one card charge can be split across
 accounts (and personal items separated, without claiming their sales tax).
 """
@@ -17,8 +20,9 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
-from . import merchants, prompts
+from . import merchants, prompts, research
 from .coa import Chart
+from .history import HistoryModel, adopt
 from .llm import ClaudeClient, LLMError
 from .models import Check, Decision, Factor, Receipt, TrailStep, Txn
 from .rules import (CARD_PAYMENT_IN, CARD_PAYMENT_OUT, LOAN_IN, OWN_TRANSFER, OWNER_WORDS, PROCESSORS, DELIVERY,
@@ -28,7 +32,10 @@ REVIEW_BELOW = 0.80
 MATERIAL = Decimal("5000")
 BATCH_SIZE = 25
 BS_NATURES = {"internal_transfer", "credit_card_payment", "loan_proceeds", "loan_payment", "owner_contribution",
-              "tax_remittance", "processor_settlement"}
+              "tax_remittance", "processor_settlement", "ar_collection"}
+NATURE_BY_TYPE = {"revenue": "revenue", "other_income": "interest", "cogs": "cost_of_goods_sold",
+                  "expense": "operating_expense", "asset": "asset_purchase", "liability": "internal_transfer",
+                  "equity": "owner_contribution"}
 INCOME_TYPES = {"revenue", "other_income"}
 COST_TYPES = {"expense", "cogs"}
 
@@ -39,8 +46,14 @@ class Categorizer:
         self.profile = run.profile
         self.cap = Decimal(str(self.profile.get("cap_threshold", 2500)))
         self.priors: dict[str, RuleHit | None] = {}
+        self.history_hints: dict[str, dict | None] = {}
         self.trails: dict[str, list[TrailStep]] = {}
-        self.stats = {"transfer-match": 0, "memory": 0, "rule": 0, "ai": 0, "receipt+ai": 0, "fallback": 0, "refund": 0}
+        self.stats = {"transfer-match": 0, "ar-match": 0, "memory": 0, "rule": 0, "history": 0, "ai": 0, "receipt+ai": 0,
+                      "research": 0, "fallback": 0, "refund": 0}
+        self.hist = getattr(run, "history_model", None) or HistoryModel()
+        if memory is not None and not getattr(self.hist, "_memory_loaded", False):
+            self.hist.add_memory(memory.list(tenant))  # approved decisions generalize to similar merchants
+            self.hist._memory_loaded = True
 
     # ------------------------------------------------------------------ main
     def categorize(self) -> dict:
@@ -66,6 +79,19 @@ class Categorizer:
                              reasoning=f"${t.amount:,.2f} leaves ••{sa.last4} and arrives on ••{osa.last4}. Both statement "
                                        f"lines are the same movement - one journal entry, never revenue or expense.")
                 self.stats["transfer-match"] += 1
+                self._finalize(t, d, None)
+                continue
+
+            # 2. a customer paying an uploaded sales invoice
+            inv = run.receipt(t.receipt_id) if t.receipt_id else None
+            if inv is not None and inv.doc_kind == "sales_invoice":
+                ar = adopt(chart, "1100", "Customer payments against sales invoices", "detected")
+                trail.append(TrailStep("receivable", "match", f"Pays sales invoice {inv.invoice_number} to {inv.customer} "
+                                                              f"({inv.total:,.2f}, issued {inv.date})"))
+                d = Decision(ar, "ar_collection", "ar-match", 0.97,
+                             reasoning="Collection of an invoice already recognized as revenue on its invoice date: it "
+                                       "clears Accounts Receivable and is not revenue a second time.")
+                self.stats["ar-match"] += 1
                 self._finalize(t, d, None)
                 continue
 
@@ -99,16 +125,44 @@ class Categorizer:
             if t.receipt_id:
                 trail.append(TrailStep("receipt", "match", "Receipt attached - classified line by line"))
                 continue
+            if t.payout_id:
+                trail.append(TrailStep("settlement", "match", f"Settles payout {t.payout_id} in the uploaded processor report: "
+                                                              f"the report books gross sales, tax, tips and fees to the same clearing account"))
             if hit and hit.is_final:
                 d = Decision(hit.account_code, hit.nature, "rule", hit.confidence, reasoning=hit.explanation, rule_id=hit.rule_id)
                 d.factors.append(Factor(f"Rule {hit.rule_id} confidence", hit.confidence))
                 self.stats["rule"] += 1
                 self._finalize(t, d, hit)
                 continue
+
+            # 5. the client's own history (accounting export + approved decisions)
+            h = self.hist.predict(t.description, t.direction)
+            self.history_hints[t.id] = h
+            kb = merchants.lookup(t.description)
+            if h and h["final"] and kb and kb[1] == "multi_category":
+                h = {**h, "final": False}  # a store selling everything: past purchases don't decide this one
+            if h and h["final"] and chart.get(h["code"]) and chart.get(h["code"]).subtype not in {"suspense", "bank"}:
+                code = h["code"]
+                trail.append(TrailStep("history", "match", f"In the client's ledger history '{t.merchant}' was booked to "
+                                                           f"{code} {chart.name(code)} {h['support']} of {h['total']} time(s)"))
+                d = Decision(code, hit.nature if hit and hit.account_code == code else NATURE_BY_TYPE.get(chart.type_of(code), "unknown"),
+                             "history", h["confidence"],
+                             reasoning=f"Consistent with how this client's books recorded '{t.merchant}' before "
+                                       f"({h['support']}/{h['total']} past entries). No AI call needed.")
+                d.factors.append(Factor(f"History: {h['support']}/{h['total']} past entries agree", h["confidence"]))
+                if hit and hit.account_code and hit.account_code != code:
+                    d.factors.append(Factor(f"Rule prior {hit.rule_id} suggested {hit.account_code}", -0.05))
+                    d.confidence = round(d.confidence - 0.05, 2)
+                self.stats["history"] += 1
+                self._finalize(t, d, hit)
+                continue
+            if h:
+                trail.append(TrailStep("history", "prior", f"Similar past entries point to {h['code']} {chart.name(h['code'])} "
+                                                           f"({h['how']}, {h['confidence']:.2f}) - a hint for the AI, not a decision"))
             ai_items.append(self._txn_item(t, hit))
 
         for r in run.receipts:
-            if r.status == "active":
+            if r.status == "active" and r.doc_kind != "sales_invoice":
                 ai_items.append(self._receipt_item(r))
 
         results, errors = self._run_ai(ai_items)
@@ -121,7 +175,57 @@ class Categorizer:
                 self._apply_ai(target, res)
 
         self._resolve_refunds(refunds)
+        self._research()
+        self._locations()
         return self.stats
+
+    def _locations(self) -> None:
+        """Location / department: from the description, else from the client's history for that supplier."""
+        locs = set(self.run.locations)
+        if len(locs) < 2:
+            return
+        for t in self.run.txns:
+            if t.status != "active" or not t.decision:
+                continue
+            how = "named in the description" if t.location else ""
+            if not t.location:
+                hit = self.hist.location(t.description, t.direction)
+                if hit and hit[0] in locs:
+                    t.location = hit[0]
+                    how = f"booked to {hit[0]} in {hit[1]} of {hit[2]} past ledger rows"
+            if t.location and self.chart.type_of(t.decision.account_code) in INCOME_TYPES | COST_TYPES:
+                t.decision.trail.append(TrailStep("location", "match", f"Location {t.location}: {how}"))
+                self.stats["located"] = self.stats.get("located", 0) + 1
+
+    def _research(self) -> None:
+        """Web research on merchants that are still unknown, then one re-classification with that evidence."""
+        if not self.llm or not self.llm.enabled or not research.enabled(self.profile):
+            return
+        found = research.research(self.llm, self.run, research.candidates(self.run, self.chart))
+        if not found:
+            return
+        self.run.research = [{k: v for k, v in r.items()} for r in found]
+        items = []
+        for r in found:
+            for tid in r["txn_ids"]:
+                t = self.run.txn(tid)
+                self.trails.setdefault(t.id, []).append(TrailStep(
+                    "research", "found" if r["identified"] else "not-found",
+                    f"Searched the web for '{r['merchant']}' ({r['searches']} search(es)): {r['summary'][:220]}"))
+                if r["identified"]:
+                    item = self._txn_item(t, self.priors.get(t.id))
+                    item["supplier_research"] = r["summary"]
+                    items.append(item)
+        results, _ = self._run_ai(items)
+        for it in items:
+            res = results.get(it["id"])
+            if res:
+                t = self.run.txn(it["id"])
+                self._apply_ai(t, res)
+                t.decision.method = "ai+research"
+                t.decision.factors.append(Factor("Supplier research used as evidence", 0.0))
+                self.stats["research"] += 1
+                self.stats["ai"] -= 1  # a re-classification of an item already counted as AI
 
     # ------------------------------------------------------------------ helpers
     def _ctx(self, kind: str) -> RuleContext:
@@ -136,6 +240,10 @@ class Categorizer:
                     f"(weak prior {hit.confidence:.2f})")
         elif hit:
             hint = hit.explanation
+        h = self.history_hints.get(t.id)
+        if h:
+            hint = (hint + "; " if hint else "") + (f"client history: similar entries were booked to {h['code']} "
+                                                     f"{self.chart.name(h['code'])} ({h['support']} past rows)")
         return {"id": t.id, "kind": "card_transaction" if card else "bank_transaction", "date": t.date.isoformat(),
                 "description": t.description, "merchant": t.merchant, "amount": f"{t.amount:.2f}",
                 "effect": ("charge on the card" if t.direction == "out" else "payment/refund on the card") if card
@@ -284,7 +392,15 @@ class Categorizer:
         is_receipt = isinstance(target, Receipt)
         txn = self.run.txn(target.matched_txn_id) if is_receipt and target.matched_txn_id else (None if is_receipt else target)
         hit = self.priors.get(txn.id) if txn else None
-        if hit and hit.account_code:
+        h = self.hist.predict(txn.description if txn else target.merchant, txn.direction if txn else "out")
+        if h and h["how"] == "exact" and self.chart.get(h["code"]) and not (hit and hit.account_code and hit.confidence >= h["confidence"]):
+            code = h["code"]
+            d = Decision(code, NATURE_BY_TYPE.get(chart.type_of(code), "unknown"), "history", min(h["confidence"], 0.78),
+                         reasoning=f"The client's ledger history booked '{target.merchant}' to {chart.name(code)} "
+                                   f"({h['support']}/{h['total']} past entries); {reason}.",
+                         review_reasons=["History-based proposal while the AI step was unavailable"
+                                         + (" - receipt lines were not classified one by one" if is_receipt else "")])
+        elif hit and hit.account_code:
             d = Decision(hit.account_code, hit.nature, "rule", min(hit.confidence, 0.75),
                          reasoning=f"{hit.explanation} (rule prior only - {reason})", rule_id=hit.rule_id,
                          review_reasons=["Low-confidence rule prior; AI step unavailable"])
@@ -295,7 +411,7 @@ class Categorizer:
         d.factors.append(Factor("No AI decision available", 0.0))
         if txn:
             self.trails.setdefault(txn.id, []).append(TrailStep("ai", "skipped", reason))
-        self.stats["fallback"] += 1
+        self.stats["history" if d.method == "history" else "fallback"] += 1
         if is_receipt:
             for ln in target.lines:
                 ln.account_code = d.account_code

@@ -45,7 +45,11 @@
   "tip": "13.00",
   "total": "85.32",
   "payment_method": "MASTERCARD \u2022\u20229921",
-  "card_last4": "9921"
+  "card_last4": "9921",
+  "bill_to": null,
+  "due_date": null
  },
+ "payouts": [],
+ "financial_statement": null,
  "notes": []
 }

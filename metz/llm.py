@@ -26,6 +26,7 @@ PRICES = {
     "claude-sonnet-5": (2.00, 10.00),
 }
 FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1"}
+WEB_SEARCH_USD = 0.01  # $10 per 1,000 searches, on top of tokens
 
 
 class LLMError(Exception):
@@ -87,6 +88,8 @@ class ClaudeClient:
         self.classify_model = os.getenv("METZ_CLASSIFY_MODEL", "claude-opus-5-5")
         self.extract_effort = os.getenv("METZ_EXTRACT_EFFORT", "medium")
         self.classify_effort = os.getenv("METZ_CLASSIFY_EFFORT", "medium")
+        self.analysis_model = os.getenv("METZ_ANALYSIS_MODEL", self.classify_model)
+        self.analysis_effort = os.getenv("METZ_ANALYSIS_EFFORT", "medium")
         self.use_fallbacks = os.getenv("METZ_REFUSAL_FALLBACKS", "1") != "0"
         self._lock = threading.Lock()
         self._client = None
@@ -229,6 +232,66 @@ class ClaudeClient:
             request_id=getattr(msg, "_request_id", None),
         )
         return data, event
+
+    def research_call(self, *, stage: str, action: str, prompt_version: str, model: str, system: str, question: str,
+                      max_uses: int = 3, blocked_domains: list[str] | None = None) -> tuple[str, list[dict], int, AuditEvent]:
+        """One web-search-grounded text answer (no structured output: search results carry citations).
+
+        Returns (text, sources, searches, event). Server-tool errors come back inside the result
+        block (HTTP 200), so they are reported as 'no sources' instead of raising."""
+        if not self.enabled:
+            raise LLMUnavailable(self.reason)
+        tool = {"type": "web_search_20260318", "name": "web_search", "max_uses": max_uses}
+        if blocked_domains:
+            tool["blocked_domains"] = blocked_domains
+        messages = [{"role": "user", "content": question}]
+        params = {"model": model, "max_tokens": 4000, "tools": [tool], "output_config": {"effort": "low"},
+                  "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]}
+        t0 = time.time()
+        tin = tout = cw = cr = searches = 0
+        texts, sources, errors = [], [], []
+        msg = None
+        for _ in range(4):  # pause_turn: resend the conversation so the server can continue
+            msg = self._call({**params, "messages": messages})
+            u = msg.usage
+            tin += int(u.input_tokens or 0)
+            tout += int(u.output_tokens or 0)
+            cw += int(getattr(u, "cache_creation_input_tokens", 0) or 0)
+            cr += int(getattr(u, "cache_read_input_tokens", 0) or 0)
+            stu = getattr(u, "server_tool_use", None)
+            searches += int(getattr(stu, "web_search_requests", 0) or 0) if stu else 0
+            for b in msg.content:
+                typ = getattr(b, "type", None)
+                if typ == "text":
+                    texts.append(b.text)
+                    for c in getattr(b, "citations", None) or []:
+                        url = getattr(c, "url", None)
+                        if url and all(s["url"] != url for s in sources):
+                            sources.append({"url": url, "title": getattr(c, "title", "") or url})
+                elif typ == "web_search_tool_result":
+                    content = getattr(b, "content", None)
+                    if isinstance(content, list):
+                        for r in content[:5]:
+                            url = getattr(r, "url", None)
+                            if url and all(s["url"] != url for s in sources):
+                                sources.append({"url": url, "title": getattr(r, "title", "") or url})
+                    elif content is not None:
+                        errors.append(str(getattr(content, "error_code", "search_error")))
+            if msg.stop_reason != "pause_turn":
+                break
+            messages = [messages[0], {"role": "assistant", "content": msg.content}]
+        served_by = getattr(msg, "model", model) or model
+        cost = round(cost_usd(served_by, tin, tout, cw, cr) + searches * WEB_SEARCH_USD, 6)
+        self._record_spend(cost)
+        if msg.stop_reason == "refusal":
+            raise LLMError("The model declined this request (refusal)")
+        event = AuditEvent(
+            ts=now_iso(), stage=stage, actor=served_by, action=action,
+            detail=f"web searches={searches}" + (f"; search errors: {', '.join(errors)}" if errors else ""),
+            model=served_by, prompt_version=prompt_version, input_hash=_hash_content(system, [{"type": "text", "text": question}]),
+            tokens_in=tin + cw + cr, tokens_out=tout, cache_read=cr, cost_usd=cost,
+            latency_ms=int((time.time() - t0) * 1000), request_id=getattr(msg, "_request_id", None))
+        return "\n".join(t.strip() for t in texts if t.strip()), sources[:6], searches, event
 
     def _call(self, params: dict):
         sdk = self._sdk

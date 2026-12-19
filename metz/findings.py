@@ -1,7 +1,6 @@
-"""Findings (exceptions), close-readiness checklist and evidence-backed insights.
+"""Findings (exceptions) and the close-readiness checklist.
 
-Every finding and insight links to the transactions / documents / accounts it is based on.
-Insights state what CANNOT be concluded from the uploaded data instead of guessing.
+Every finding links to the transactions / documents / accounts / entries it is based on.
 """
 from __future__ import annotations
 
@@ -85,16 +84,54 @@ def collect(run, chart, entries, recon, pnl) -> list[Finding]:
             "One side of an internal transfer is missing; upload the other account's statement.", [{"type": "account", "id": tc}])
 
     # --- clearing accounts (processors)
+    reported = {p.processor for p in run.payouts}
     for a in chart.sorted_accounts():
-        if a.subtype == "clearing" and a.code != tc and q(b.get(a.code, ZERO)) != ZERO:
-            src = a.name.replace(" Clearing", "")
-            add("warning", "clearing", f"{a.name}: {fmt(abs(b[a.code]))} of payouts not yet recognized as sales",
+        if a.subtype != "clearing" or a.code == tc:
+            continue
+        src = a.name.replace(" Clearing", "")
+        bal = q(b.get(a.code, ZERO))
+        if src in reported:
+            rows = [p for p in run.payouts if p.processor == src]
+            transit = [p for p in rows if not p.matched_txn_id]
+            transit_amt = q(sum((p.net for p in transit), ZERO))
+            orphans = [t for t in run.txns if t.status == "active" and "payout_unmatched" in t.flags
+                       and t.decision and t.decision.account_code == a.code]
+            settled = len({p.payout_id for p in rows if p.matched_txn_id})
+            add("info", "clearing", f"{src}: {settled} payout(s) settled against the bank",
+                f"Gross sales, tax collected, tips, refunds/chargebacks and fees were booked from the {src} report; each "
+                f"matched deposit clears its payout to zero.", [{"type": "account", "id": a.code}]
+                + [{"type": "je", "id": p.je_id} for p in rows if p.je_id][:12])
+            if transit:
+                add("info", "clearing", f"{src} payout(s) in transit at period end: {fmt(transit_amt)}",
+                    f"{', '.join(sorted({p.payout_id for p in transit}))} reported by {src} but not yet in the bank statement. "
+                    f"The clearing account holds them as money owed by {src}; they should arrive in the next statement.",
+                    [{"type": "account", "id": a.code}] + [{"type": "je", "id": p.je_id} for p in transit if p.je_id],
+                    "Confirm the deposit on the next bank statement")
+            for t in orphans:
+                add("warning", "clearing", f"{src} deposit not in the payout report: {fmt(t.amount)} on {t.date}",
+                    "The deposit cannot be explained by the uploaded report (different period or a missing page), so its "
+                    "sales, tax and fees are not yet recognized.", [{"type": "txn", "id": t.id}],
+                    f"Upload the {src} report covering {t.date}")
+            if q(bal - transit_amt) != ZERO:
+                add("warning", "clearing", f"{a.name} is out by {fmt(q(bal - transit_amt))} after the report",
+                    "After settled payouts and in-transit payouts the account should be zero.", [{"type": "account", "id": a.code}])
+        elif bal != ZERO:
+            add("warning", "clearing", f"{a.name}: {fmt(abs(bal))} of payouts not yet recognized as sales",
                 f"Payouts are net of fees, refunds and chargebacks (and include tax collected). Upload the {src} payout/sales report "
                 f"to book gross sales, HST collected, processing fees and refunds; the clearing account should then return to zero.",
                 [{"type": "account", "id": a.code}], f"Upload the {src} payout report for the period")
 
     # --- loans, capitalization, personal, suspense
-    loans = [t for t in run.txns if t.decision and t.decision.nature == "loan_payment"]
+    loans = [t for t in run.txns if t.decision and t.decision.nature == "loan_payment" and t.status == "active"]
+    split = [t for t in loans if _loan_split(entries, t)]
+    for t in split:
+        je = next(je for je in entries if je.id == t.je_id)
+        interest = next(ln.debit for ln in je.lines if ln.account_code == "6030")
+        add("info", "loan", f"Loan payment split estimated: interest {fmt(interest)} of {fmt(t.amount)}",
+            "Interest = opening principal × annual rate ÷ 12, with the rate printed on the prior balance sheet line. "
+            "The lender statement confirms the exact split.", [{"type": "txn", "id": t.id}, {"type": "je", "id": je.id}],
+            "Confirm with the lender statement")
+    loans = [t for t in loans if t not in split]
     if loans:
         add("warning", "loan", f"{len(loans)} loan payment(s) need a principal / interest split",
             f"{fmt(sum(t.amount for t in loans))} booked to the loan liability for now. The interest portion is an expense; "
@@ -116,13 +153,17 @@ def collect(run, chart, entries, recon, pnl) -> list[Finding]:
             [{"type": "txn", "id": t.id} for t in personal] + [{"type": "receipt", "id": r.id} for r, _ in personal_lines])
     sus = chart.roles.get("suspense")
     if sus and q(b.get(sus, ZERO)) != ZERO:
-        items = [t for t in run.txns if t.decision and t.decision.account_code == sus]
-        add("warning", "review", f"Suspense holds {fmt(abs(b[sus]))} across {len(items)} item(s)",
+        items = [t for t in run.txns if t.status == "active" and t.decision and t.decision.account_code == sus]
+        rcpts = [r for r in run.receipts if r.status == "active" and not r.matched_txn_id and r.decision
+                 and r.decision.account_code == sus]
+        add("warning", "review", f"Suspense holds {fmt(abs(b[sus]))} across {len(items) + len(rcpts)} item(s)",
             "Items the system could not classify with confidence. They are parked, not guessed.",
-            [{"type": "txn", "id": t.id} for t in items])
+            [{"type": "txn", "id": t.id} for t in items] + [{"type": "receipt", "id": r.id} for r in rcpts])
 
     # --- receipts
     for r in run.receipts:
+        if r.doc_kind == "sales_invoice":
+            continue
         if r.status == "active" and not r.matched_txn_id:
             add("warning", "receipt", f"Receipt not matched: {r.merchant} {fmt(r.total)} ({r.date})",
                 ("Card ••" + r.card_last4 + " is not among the uploaded statements. " if r.card_last4 else "")
@@ -165,6 +206,36 @@ def collect(run, chart, entries, recon, pnl) -> list[Finding]:
             add("critical", "reconciliation", f"{rc['name']} does not reconcile ({fmt(rc['difference'])})",
                 f"Statement closing {fmt(rc['statement_closing'])} vs GL {fmt(rc['gl_balance'])}.",
                 [{"type": "account", "id": rc["gl_code"]}])
+    for je in entries:
+        if je.kind != "opening_balance" or je.method != "prior-statements":
+            continue
+        for c in je.validation:
+            if c.name.startswith("Tie-out") and c.status == "fail":
+                add("critical", "opening", f"Opening balance does not tie: {c.name[8:]}", c.detail + ". Either the prior "
+                    "balance sheet or the statement is wrong, so the account cannot reconcile.", [{"type": "je", "id": je.id}],
+                    "Compare the prior balance sheet with the statement's opening balance")
+        ties = [c for c in je.validation if c.name.startswith("Tie-out")]
+        if ties and all(c.status == "pass" for c in ties):
+            add("info", "opening", f"Opening balances come from the prior balance sheet ({len(ties)} account(s) tie out)",
+                "Every uploaded statement's opening balance equals the prior balance sheet, so equity starts correct and no "
+                "Opening Balance Equity is needed.", [{"type": "je", "id": je.id}])
+    for r in run.receipts:
+        if r.status == "active" and r.doc_kind == "sales_invoice":
+            if r.matched_txn_id:
+                add("info", "receivable", f"Invoice {r.invoice_number} paid by {r.customer}",
+                    f"{fmt(r.total)} collected on {run.txn(r.matched_txn_id).date}; receivable cleared.",
+                    [{"type": "receipt", "id": r.id}, {"type": "txn", "id": r.matched_txn_id}])
+            else:
+                add("info", "receivable", f"Open receivable: {r.customer} {fmt(r.total)}"
+                    + (f", due {r.due_date}" if r.due_date else ""),
+                    f"Invoice {r.invoice_number} dated {r.date} is recognized as revenue (accrual) and sits in Accounts "
+                    f"Receivable until the customer pays.", [{"type": "receipt", "id": r.id}] + ([{"type": "je", "id": r.je_id}] if r.je_id else []),
+                    "Follow up before the due date")
+    tips = "2350" if chart.get("2350") else None
+    if tips and q(b.get(tips, ZERO)) < ZERO:
+        add("info", "payroll", f"Tips payable to staff: {fmt(-b[tips])}",
+            "Card tips collected through the processor belong to staff; they are a liability until paid out through payroll.",
+            [{"type": "account", "id": tips}], "Pay out with the next payroll run")
     obe = chart.roles.get("obe")
     if obe and q(b.get(obe, ZERO)) != ZERO:
         add("info", "opening", f"Opening Balance Equity {fmt(-b[obe])}",
@@ -201,14 +272,21 @@ def close_readiness(run, chart, entries, recon, findings) -> dict:
     docs_ok = [d for d in run.documents if d.status == "done"]
     stmt_docs = [d for d in run.documents if d.kind in {"bank_statement", "credit_card_statement"}]
     stmt_fail = [d for d in stmt_docs if any(c.status == "fail" for c in d.checks)]
-    rcpts = [r for r in run.receipts if r.status == "active"]
+    rcpts = [r for r in run.receipts if r.status == "active" and r.doc_kind != "sales_invoice"]
     matched = [r for r in rcpts if r.matched_txn_id]
     b = defaultdict(lambda: ZERO)
     for je in entries:
         for ln in je.lines:
             b[ln.account_code] += ln.debit - ln.credit
-    clearing = [a for a in chart.accounts.values() if a.subtype == "clearing" and q(b.get(a.code, ZERO)) != ZERO]
-    loans = [t for t in active if t.decision.nature == "loan_payment"]
+    transit = defaultdict(lambda: ZERO)
+    for p in run.payouts:
+        if not p.matched_txn_id:
+            transit[chart.roles.get(f"clearing:{p.processor}")] += p.net
+    clearing = [a for a in chart.accounts.values() if a.subtype == "clearing"
+                and q(b.get(a.code, ZERO) - transit.get(a.code, ZERO)) != ZERO]
+    loans = [t for t in active if t.decision.nature == "loan_payment" and not _loan_split(entries, t)]
+    opening = [je for je in entries if je.kind == "opening_balance" and je.method == "prior-statements"]
+    ties_ok = bool(opening) and all(c.status != "fail" for je in opening for c in je.validation)
     sus = chart.roles.get("suspense")
     obe = chart.roles.get("obe")
     unbalanced = [je for je in entries if not je.balanced]
@@ -222,75 +300,18 @@ def close_readiness(run, chart, entries, recon, findings) -> dict:
         ("Transactions categorized with high confidence", len(review) == 0, f"{len(high)}/{len(active)} high · {len(review)} need review"),
         ("Receipts matched to payments", len(matched) == len(rcpts), f"{len(matched)}/{len(rcpts)}"),
         ("Clearing accounts supported by processor reports", not clearing,
-         ", ".join(f"{a.name} {fmt(abs(b[a.code]))}" for a in clearing) or "none open"),
+         ", ".join(f"{a.name} {fmt(abs(b[a.code]))}" for a in clearing)
+         or ("in-transit payouts only" if any(transit.values()) else "none open")),
         ("Loan payments split principal / interest", not loans, f"{len(loans)} pending" if loans else "none"),
         ("Suspense account is zero", not (sus and q(b.get(sus, ZERO)) != ZERO), fmt(abs(b.get(sus, ZERO))) if sus else "0.00"),
         ("Entries reviewed & approved by a person", bool(entries) and all(je.status == "approved" for je in entries),
          f"{sum(1 for je in entries if je.status == 'approved')}/{len(entries)} approved"),
-        ("Opening balances tied to prior-year financials", not (obe and q(b.get(obe, ZERO)) != ZERO),
-         "needs prior-year balance sheet" if obe and q(b.get(obe, ZERO)) != ZERO else "n/a"),
+        ("Opening balances tied to prior-year financials", ties_ok and not (obe and q(b.get(obe, ZERO)) != ZERO),
+         "tied to the prior balance sheet" if ties_ok else "needs prior-year balance sheet"),
     ]
     done = sum(1 for _, ok, _ in items if ok)
     return {"score": round(done / len(items) * 100), "items": [{"label": l, "ok": ok, "detail": d} for l, ok, d in items]}
 
 
-def insights(run, chart, entries, pnl, recon) -> list[dict]:
-    """Sol preview: statements grounded in computed numbers, each with evidence and limits."""
-    out = []
-    active = [t for t in run.txns if t.status == "active" and t.decision]
-    spend: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    refs: dict[str, list[str]] = defaultdict(list)
-    for t in active:
-        if t.direction == "out" and chart.type_of(t.decision.account_code) in {"expense", "cogs"}:
-            spend[t.decision.account_code] += t.amount
-            refs[t.decision.account_code].append(t.id)
-    total = sum(spend.values(), ZERO)
-    if total:
-        top = sorted(spend.items(), key=lambda kv: -kv[1])[:5]
-        out.append({"title": "Where the money went",
-                    "text": "; ".join(f"{chart.name(c)} {fmt(v)} ({v / total * 100:.0f}%)" for c, v in top) + f" of {fmt(total)} operating spend.",
-                    "evidence": [x for c, _ in top for x in refs[c][:4]], "confidence": "computed", "kind": "spend"})
-    banks = [r for r in recon if r["kind"] == "bank" and r["opening"] is not None and r["statement_closing"] is not None]
-    owner_in = [t for t in active if t.decision.nature in {"owner_contribution", "loan_proceeds"} and t.direction == "in"]
-    for r in banks:
-        change = r["statement_closing"] - r["opening"]
-        inj = sum((t.amount for t in owner_in if run.accounts[t.account_key].gl_code == r["gl_code"]), ZERO)
-        text = f"{r['name']} moved from {fmt(r['opening'])} to {fmt(r['statement_closing'])} ({'+' if change >= 0 else '−'}{fmt(abs(change))})."
-        if inj:
-            text += (f" That includes {fmt(inj)} of owner/loan money; without it the balance would have "
-                     f"{'fallen' if change - inj < 0 else 'risen'} by {fmt(abs(change - inj))}. Operations consumed cash this period."
-                     if change - inj < 0 else f" That includes {fmt(inj)} of owner/loan money.")
-        out.append({"title": "Cash movement", "text": text, "evidence": [t.id for t in owner_in], "confidence": "computed", "kind": "cash"})
-    fixed = defaultdict(lambda: ZERO)
-    for t in active:
-        if t.direction == "out" and t.decision.account_code in {"6080", "6150"} | {chart.roles.get("loan", "")}:
-            fixed[chart.name(t.decision.account_code)] += t.amount
-    if fixed:
-        out.append({"title": "Fixed commitments this period",
-                    "text": ", ".join(f"{k} {fmt(v)}" for k, v in fixed.items()) + f" = {fmt(sum(fixed.values()))}. These recur regardless of sales volume.",
-                    "evidence": [t.id for t in active if t.decision.account_code in {"6080", "6150", chart.roles.get('loan', '')}][:12],
-                    "confidence": "computed", "kind": "fixed"})
-    dups = [t for t in active if "possible_duplicate" in t.flags]
-    if dups:
-        out.append({"title": "Money to recover", "text": f"{fmt(sum(t.amount for t in dups))} in likely duplicate supplier charges.",
-                    "evidence": [t.id for t in dups] + [t.linked_txn_id for t in dups], "confidence": "needs confirmation", "kind": "recover"})
-    cogs = pnl["totals"]["cogs"]
-    clearing = sum((c["amount"] for c in pnl["unrecognized_clearing"]), ZERO)
-    cash_sales = pnl["totals"]["revenue"]
-    if cogs and (clearing or cash_sales):
-        base = clearing + cash_sales
-        out.append({"title": "Indicative cost ratio",
-                    "text": f"Direct costs {fmt(cogs)} are {cogs / base * 100:.0f}% of net payouts + cash sales ({fmt(base)}). "
-                            "Indicative only: payouts are net of fees/refunds and include sales tax; opening/closing inventory is unknown.",
-                    "evidence": [], "confidence": "indicative", "kind": "margin"})
-    limits = []
-    if pnl["unrecognized_clearing"]:
-        limits.append("gross sales, tax collected and processing fees (needs the processor payout report)")
-    if any(t.decision.nature == "payroll" for t in active):
-        limits.append("true labour cost - bank shows net pay only (needs the payroll register)")
-    if any(t.decision.nature == "loan_payment" for t in active):
-        limits.append("interest cost of the loan (needs the lender statement)")
-    if limits:
-        out.append({"title": "What I can't conclude yet", "text": "Not enough evidence for: " + "; ".join(limits) + ".",
-                    "evidence": [], "confidence": "limitation", "kind": "limits"})
-    return out
+def _loan_split(entries, t) -> bool:
+    return bool(t.je_id) and any(je.id == t.je_id and any(ln.account_code == "6030" for ln in je.lines) for je in entries)

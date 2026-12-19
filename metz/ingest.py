@@ -18,7 +18,7 @@ from decimal import Decimal
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from . import merchants, prompts
+from . import merchants, prompts, sources
 from .llm import ClaudeClient
 from .models import Document, Receipt, ReceiptLine, SourceRef, StatementAccount, TaxLine, Txn
 from .money import ZERO, parse_amount, q
@@ -390,6 +390,26 @@ def _digits_last4(s: str | None) -> str:
     return d[-4:] if len(d) >= 4 else (d or "0000")
 
 
+def is_sales_invoice(kind: str, issuer: str | None, bill_to: str | None, profile: dict) -> bool:
+    """An invoice ISSUED by the business itself is a sale (AR), not a purchase (AP)."""
+    if kind != "invoice" or not bill_to:
+        return False
+    business = merchants.normalize(profile.get("business_name") or "")[1]
+    return bool(business) and merchants.similarity(merchants.normalize(issuer or "")[1], business) >= 0.8
+
+
+def parse_any_table(rows: list[list[str]], filename: str) -> dict:
+    """Route a CSV/XLSX to the right deterministic parser by its header row."""
+    kind = sources.detect_table_kind(rows, filename)
+    if kind == "processor_report":
+        return sources.parse_processor_report(rows, filename, parse_date)
+    if kind == "financial_statement":
+        return sources.parse_financial_statement(rows, filename, parse_date)
+    if kind == "gl_export":
+        return sources.parse_gl_export(rows, filename, parse_date)
+    return parse_table(rows, filename)
+
+
 def materialize(run, doc: Document, ex: dict) -> None:
     """Turn an extraction dict into StatementAccount/Txn or Receipt objects on the run."""
     dt = ex.get("document_type", "other")
@@ -471,8 +491,20 @@ def materialize(run, doc: Document, ex: dict) -> None:
         if rec.total is None and rec.subtotal is not None:
             rec.total = q(rec.subtotal + sum((t.amount for t in taxes), ZERO) + (rec.tip or ZERO))
             doc.notes.append("Total not printed - computed from subtotal + tax")
+        rec.due_date = parse_date(r.get("due_date"))
+        if is_sales_invoice(dt, rec.merchant, r.get("bill_to"), run.profile):
+            rec.doc_kind, rec.customer = "sales_invoice", (r.get("bill_to") or "Customer").strip().split("\n")[0]
+            doc.kind = "sales_invoice"
+            doc.notes.append(f"Issued BY {rec.merchant} to {rec.customer}: a sales invoice (accounts receivable), "
+                             f"not a supplier bill")
         run.receipts.append(rec)
         doc.receipt_id = rec.id
+    elif dt == "processor_report":
+        sources.materialize_payouts(run, doc, ex, parse_date)
+    elif dt == "financial_statement":
+        sources.materialize_statement(run, doc, ex, parse_date)
+    elif dt == "gl_export":
+        sources.materialize_gl(run, doc, ex)
     else:
-        doc.notes.append("Not a statement, receipt or invoice. Prior-year financial statements feed opening "
-                         "balances in the full product; this demo does not post them.")
+        doc.notes.append("Not a statement, receipt, invoice, payout report, financial statement or ledger export - "
+                         "kept for reference only")

@@ -8,6 +8,10 @@ Every request is recorded in CALLS so tests can assert on the exact parameters s
 Extraction: replays the recorded extraction of a bundled sample (matched by the exact bytes sent).
 Classification: keyword heuristics, with ONE deliberately wrong answer (an outgoing e-transfer
 labelled as revenue) so tests can prove the guardrails veto bad AI output.
+Sol analysis / Ask Sol: built from the facts in the prompt, with deliberately unsupported items
+(an invented figure, an uncited section) so tests can prove the code validator removes them.
+Statement mapping: word overlap against the chart in the system prompt.
+Web search: a pause_turn round trip, then a cited answer; usage reports server_tool_use.
 """
 from __future__ import annotations
 
@@ -155,15 +159,104 @@ def _classify(item: dict, coa: dict[str, str]) -> dict:
             "question_for_owner": "What was this payment for?", "reasoning": "Not enough information."}
 
 
+def _facts_from(text: str, start: str, end: str | None = None) -> list[dict]:
+    chunk = text.split(start, 1)[1]
+    if end:
+        chunk = chunk.split(end, 1)[0]
+    data = json.loads(chunk)
+    return data["facts"] if isinstance(data, dict) else data
+
+
+def _sol(facts: list[dict]) -> dict:
+    by = {f["id"]: f for f in facts}
+    pick = lambda *ids: [i for i in ids if i in by]  # noqa: E731
+    d = lambda i: by[i]["display"] if i in by else ""  # noqa: E731
+    lim = next((f for f in facts if f["id"].startswith("lim.")), None)
+    return {
+        "headline": f"The period closed with {d('pnl.net_income')} on revenue of {d('pnl.revenue')}",
+        "summary": f"Revenue was {d('pnl.revenue')}. Most of this is verified; some payouts are still waiting for a report.",
+        "sections": [
+            {"key": "performance", "body": f"Revenue was {d('pnl.revenue')} and the result was {d('pnl.net_income')}.",
+             "fact_ids": pick("pnl.revenue", "pnl.net_income")},
+            {"key": "cash_flow", "body": f"Bank cash at the end of the period was {d('cash.closing')}.", "fact_ids": pick("cash.closing")},
+            {"key": "trends", "body": "Sales are clearly growing quickly.", "fact_ids": []},  # cites nothing -> removed
+        ],
+        "recommendations": [
+            {"title": "Clear the review queue", "detail": "Decide the items waiting for review so the month can close.",
+             "impact": "medium", "effort": "quick", "fact_ids": pick("risk.review_queue", "close.open_items")[:1] or pick("pnl.revenue")},
+            {"title": "Cut costs by $4,000", "detail": "Reduce spending by $4,000 a month to break even.",  # invented figure
+             "impact": "high", "effort": "involved", "fact_ids": pick("pnl.net_income")},
+        ],
+        "risks": [{"title": "Running at a loss", "detail": f"The period result was {d('pnl.net_income')}.", "severity": "high",
+                   "fact_ids": pick("pnl.net_income")}],
+        "statement_explanations": [{"statement": "income_statement", "explanation": f"You earned {d('pnl.revenue')} in revenue.",
+                                    "fact_ids": pick("pnl.revenue")}],
+        "limitations": [{"text": lim["display"], "fact_ids": [lim["id"]]}] if lim else [],
+        "questions_for_owner": ["Can you upload the missing payout report?"],
+    }
+
+
+def _ask(question: str, facts: list[dict]) -> dict:
+    by = {f["id"]: f for f in facts}
+    base = {"txn_ids": [], "missing_data": [], "follow_ups": ["How much cash is on hand?"]}
+    if "weather" in question.lower():
+        return {**base, "answer": "These books cannot tell you that.", "fact_ids": [], "cannot_answer": True,
+                "missing_data": ["Data that is not in the books"]}
+    if "invent" in question.lower():
+        return {**base, "answer": "Revenue will be $123,456.78 next month.", "fact_ids": ["pnl.revenue"], "cannot_answer": False}
+    return {**base, "answer": f"Revenue for the period was {by['pnl.revenue']['display']}.", "fact_ids": ["pnl.revenue"],
+            "cannot_answer": False}
+
+
+def _map(items: list[dict], system: str) -> dict:
+    coa = _coa(system)
+    words = lambda x: {w for w in re.split(r"[^a-z]+", x.lower()) if len(w) > 3}  # noqa: E731
+    out = []
+    for it in items:
+        best = max(coa, key=lambda c: len(words(coa[c]) & words(it["name"])), default=None)
+        hit = best and words(coa[best]) & words(it["name"])
+        out.append({"key": it["key"], "account_code": best if hit else "NEW", "confidence": 0.95 if hit else 0.4,
+                    "reasoning": "Same meaning" if hit else "No account with this meaning"})
+    return {"results": out}
+
+
+def _research(params: dict) -> SimpleNamespace:
+    """First call: the server pauses mid-search (pause_turn); second call: a cited answer."""
+    q = params["messages"][0]["content"]
+    usage = lambda n: SimpleNamespace(input_tokens=1200, output_tokens=180, cache_creation_input_tokens=0,  # noqa: E731
+                                      cache_read_input_tokens=0, server_tool_use=SimpleNamespace(web_search_requests=n))
+    url = "https://example.com/supplier-profile"
+    if len(params["messages"]) == 1:
+        return SimpleNamespace(stop_reason="pause_turn", model=params["model"], _request_id="req_fake_search", usage=usage(1), content=[
+            SimpleNamespace(type="server_tool_use", id="srvtoolu_1", name="web_search", input={"query": q[:60]}),
+            SimpleNamespace(type="web_search_tool_result", tool_use_id="srvtoolu_1",
+                            content=[SimpleNamespace(type="web_search_result", url=url, title="Supplier profile")])])
+    unknown = "ZZQ" in q.upper()
+    text = ("Not identified: no business with this name was found." if unknown else
+            "A commercial kitchen equipment rental and repair company. Purchases are usually equipment rental or repairs.")
+    cites = [] if unknown else [SimpleNamespace(type="web_search_result_location", url=url, title="Supplier profile")]
+    return SimpleNamespace(stop_reason="end_turn", model=params["model"], _request_id="req_fake_search", usage=usage(0),
+                           content=[SimpleNamespace(type="text", text=text, citations=cites)])
+
+
 def _respond(params: dict) -> SimpleNamespace:
+    if params.get("tools"):
+        return _research(params)
     schema = params["output_config"]["format"]["schema"]
     system = params["system"][0]["text"]
     content = params["messages"][0]["content"]
-    if "results" in schema["properties"]:
-        text = next(b["text"] for b in content if b["type"] == "text")
+    props = schema["properties"]
+    text = next((b["text"] for b in content if b["type"] == "text"), "")
+    if "results" in props and "key" in props["results"]["items"]["properties"]:
+        out = _map(json.loads(text.split("\n", 1)[1]), system)
+    elif "results" in props:
         items = json.loads(text.split("\n", 1)[1])
         coa = _coa(system)
         out = {"results": [_classify(it, coa) for it in items]}
+    elif "headline" in props:
+        out = _sol(_facts_from(text, "FACTS (JSON):\n"))
+    elif "answer" in props:
+        out = _ask(text, _facts_from(system, "\n\nFACTS\n", "\n\nTRANSACTIONS\n"))
     else:
         block = next(b for b in content if b["type"] in {"document", "image"})
         key = hashlib.sha256(block["source"]["data"].encode()).hexdigest()

@@ -87,7 +87,11 @@
   "tip": null,
   "total": "675.19",
   "payment_method": "Paid - pre-authorized debit",
-  "card_last4": null
+  "card_last4": null,
+  "bill_to": null,
+  "due_date": null
  },
+ "payouts": [],
+ "financial_statement": null,
  "notes": []
 }

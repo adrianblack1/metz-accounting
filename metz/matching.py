@@ -98,7 +98,7 @@ def match_receipts(run) -> int:
     cands = [t for t in run.txns if t.status == "active" and t.direction == "out"]
     scored = []
     for r in run.receipts:
-        if r.status != "active" or r.total is None:
+        if r.status != "active" or r.total is None or r.doc_kind == "sales_invoice":
             continue
         for t in cands:
             reasons, score = [], 0.0

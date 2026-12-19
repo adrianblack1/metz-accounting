@@ -1,0 +1,335 @@
+{
+ "name": "Professional services - Brightline Studio Inc. (bank CSV, Oct 2026)",
+ "profile": {
+  "business_name": "Brightline Studio Inc.",
+  "industry": "auto",
+  "legal_structure": "corporation",
+  "country": "CA",
+  "province": "ON",
+  "gst_registered": true,
+  "owner_name": "Mara Lindqvist",
+  "cap_threshold": 2500
+ },
+ "documents": [
+  "harbour_bank_chequing_2290_2026-10.csv"
+ ],
+ "expected_industry": "professional_services",
+ "transactions": [
+  {
+   "description": "STRIPE TRANSFER ST-8K2L",
+   "amount": "6240.18",
+   "class": "processor_settlement",
+   "expected_name": "Stripe Clearing"
+  },
+  {
+   "description": "ADOBE *CREATIVE CLOUD",
+   "amount": "89.99",
+   "class": "expense",
+   "expected": "6100"
+  },
+  {
+   "description": "GOOGLE *GSUITE BRIGHTLINE",
+   "amount": "43.20",
+   "class": "expense",
+   "expected": "6100"
+  },
+  {
+   "description": "FIGMA MONTHLY",
+   "amount": "75.00",
+   "class": "expense",
+   "expected": "6100"
+  },
+  {
+   "description": "WEWORK MEMBERSHIP",
+   "amount": "1450.00",
+   "class": "expense",
+   "expected": "6080"
+  },
+  {
+   "description": "E-TRANSFER FROM NORTHWIND LABS",
+   "amount": "9500.00",
+   "class": "revenue",
+   "expect_review": true
+  },
+  {
+   "description": "PAYPAL *UPWORK",
+   "amount": "640.00",
+   "class": "expense",
+   "expected": "5010"
+  },
+  {
+   "description": "CRA GST/HST PAYMENT RT0001",
+   "amount": "1830.00",
+   "class": "tax",
+   "expected": "2210"
+  },
+  {
+   "description": "AMZN MKTP CA*7H2J11",
+   "amount": "212.40",
+   "class": "expense",
+   "expect_review": true
+  },
+  {
+   "description": "AIR CANADA 0142",
+   "amount": "684.22",
+   "class": "expense",
+   "expected": "6120"
+  },
+  {
+   "description": "MARRIOTT TORONTO",
+   "amount": "412.00",
+   "class": "expense",
+   "expected": "6120"
+  },
+  {
+   "description": "LINKEDIN ADS",
+   "amount": "300.00",
+   "class": "expense",
+   "expected": "6000"
+  },
+  {
+   "description": "BELL CANADA",
+   "amount": "110.30",
+   "class": "expense",
+   "expected": "6110"
+  },
+  {
+   "description": "E-TRANSFER TO MARA LINDQVIST",
+   "amount": "245.00",
+   "class": "owner",
+   "expected": "2400"
+  },
+  {
+   "description": "STRIPE TRANSFER ST-9P4Q",
+   "amount": "4812.66",
+   "class": "processor_settlement",
+   "expected_name": "Stripe Clearing"
+  },
+  {
+   "description": "WAGEPOINT PAYROLL",
+   "amount": "7240.15",
+   "class": "expense",
+   "expected": "6150"
+  },
+  {
+   "description": "CRA PAYROLL PD7A",
+   "amount": "2315.40",
+   "class": "tax",
+   "expected": "2300"
+  },
+  {
+   "description": "DROPBOX*BUSINESS",
+   "amount": "24.00",
+   "class": "expense",
+   "expected": "6100"
+  },
+  {
+   "description": "TRANSFER TO SAVINGS 3371",
+   "amount": "5000.00",
+   "class": "transfer",
+   "expected_name": "Savings ••3371 (statement not uploaded)"
+  },
+  {
+   "description": "LAW OFFICE OF J PARK",
+   "amount": "1200.00",
+   "class": "expense",
+   "expected": "6070"
+  },
+  {
+   "description": "STAPLES 0233",
+   "amount": "58.12",
+   "class": "expense",
+   "expected": "6060"
+  },
+  {
+   "description": "UBER *TRIP",
+   "amount": "31.20",
+   "class": "expense",
+   "expected": "6120"
+  },
+  {
+   "description": "AMEX PAYMENT 1009",
+   "amount": "3120.55",
+   "class": "card_payment",
+   "expected_name": "Credit Card ••1009 (statement not uploaded)"
+  },
+  {
+   "description": "INTEREST EARNED",
+   "amount": "4.12",
+   "class": "income",
+   "expected": "4900"
+  },
+  {
+   "description": "SERVICE FEE",
+   "amount": "15.00",
+   "class": "expense",
+   "expected": "6010"
+  },
+  {
+   "description": "APPLE STORE R121",
+   "amount": "2899.00",
+   "class": "asset",
+   "expected_any": [
+    "1500",
+    "1540"
+   ]
+  },
+  {
+   "description": "STRIPE TRANSFER ST-2M7Z",
+   "amount": "3905.40",
+   "class": "processor_settlement",
+   "expected_name": "Stripe Clearing"
+  },
+  {
+   "description": "ZOOM.US",
+   "amount": "21.47",
+   "class": "expense",
+   "expected": "6100"
+  },
+  {
+   "description": "SHOPPERS DRUG MART #881",
+   "amount": "47.83",
+   "class": "expense",
+   "expect_review": true
+  },
+  {
+   "description": "MONTHLY PLAN FEE",
+   "amount": "25.00",
+   "class": "expense",
+   "expected": "6010"
+  }
+ ],
+ "expected_accounts": [
+  {
+   "code": "1010",
+   "name": "Chequing ••2290"
+  },
+  {
+   "code": "1100",
+   "name": "Accounts Receivable"
+  },
+  {
+   "code": "1300",
+   "name": "Prepaid Expenses"
+  },
+  {
+   "code": "1540",
+   "name": "Computer Equipment"
+  },
+  {
+   "code": "1510",
+   "name": "Accumulated Depreciation"
+  },
+  {
+   "code": "2000",
+   "name": "Accounts Payable"
+  },
+  {
+   "name": "Stripe Clearing"
+  },
+  {
+   "name": "Credit Card ••1009"
+  },
+  {
+   "name": "Savings ••3371"
+  },
+  {
+   "code": "2210",
+   "name": "GST/HST Payable"
+  },
+  {
+   "code": "2300",
+   "name": "Payroll Liabilities"
+  },
+  {
+   "code": "2400",
+   "name": "Due to Shareholder"
+  },
+  {
+   "code": "3000",
+   "name": "Share Capital"
+  },
+  {
+   "code": "3900",
+   "name": "Retained Earnings"
+  },
+  {
+   "code": "4000",
+   "name": "Service Revenue"
+  },
+  {
+   "code": "5010",
+   "name": "Subcontractors"
+  },
+  {
+   "code": "6000",
+   "name": "Advertising & Marketing"
+  },
+  {
+   "code": "6010",
+   "name": "Bank Service Charges"
+  },
+  {
+   "code": "6020",
+   "name": "Merchant Processing Fees"
+  },
+  {
+   "code": "6040",
+   "name": "Insurance"
+  },
+  {
+   "code": "6050",
+   "name": "Meals & Entertainment"
+  },
+  {
+   "code": "6060",
+   "name": "Office Supplies"
+  },
+  {
+   "code": "6070",
+   "name": "Professional Fees"
+  },
+  {
+   "code": "6080",
+   "name": "Rent & Occupancy"
+  },
+  {
+   "code": "6100",
+   "name": "Software & Subscriptions"
+  },
+  {
+   "code": "6110",
+   "name": "Telephone & Internet"
+  },
+  {
+   "code": "6120",
+   "name": "Travel"
+  },
+  {
+   "code": "6150",
+   "name": "Wages & Salaries"
+  },
+  {
+   "code": "6155",
+   "name": "Employer Payroll Costs"
+  },
+  {
+   "code": "6190",
+   "name": "Training & Education"
+  }
+ ],
+ "required_accounts": [
+  {
+   "statement": "bank:2290"
+  },
+  {
+   "name": "Stripe Clearing"
+  },
+  {
+   "name": "Credit Card ••1009"
+  },
+  {
+   "name": "Savings ••3371"
+  }
+ ]
+}

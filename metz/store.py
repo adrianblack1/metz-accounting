@@ -19,6 +19,7 @@ STAGES = [
     ("categorize", "Categorize: memory → rules → AI → guardrails"),
     ("journal", "Generate & validate journal entries"),
     ("reconcile", "Reconcile, findings & close readiness"),
+    ("analysis", "Sol financial analysis"),
 ]
 
 
@@ -38,6 +39,17 @@ class Run:
         self.doc_printed_totals: dict = {}
         self.txns: list[Txn] = []
         self.receipts: list[Receipt] = []
+        self.payouts: list = []          # processor / POS payout rows
+        self.statements: list = []       # prior financial statements (balance sheet, income statement, TB)
+        self.gl_rows: list[dict] = []    # accounting-export history rows
+        self.history: dict = {}          # what was learned from the history (classifier summary)
+        self.history_model = None        # per-client classifier (never serialized or shared across tenants)
+        self.research: list[dict] = []   # controlled supplier research results
+        self.locations: list[str] = []   # locations / departments in use
+        self.by_location: dict = {}      # P&L by location with the allocation used
+        self.analytics: dict = {}        # deterministic, evidence-linked facts + weekly series (Sol's only inputs)
+        self.sol: dict = {}              # Sol's validated analysis
+        self.questions: list[dict] = []  # Ask-Sol history
         self.chart = None
         self.industry: dict = {}
         self.entries: list = []
@@ -47,7 +59,6 @@ class Run:
         self.tb: dict = {}
         self.pnl: dict = {}
         self.readiness: dict = {}
-        self.insights: list = []
         self.match_stats: dict = {}
         self.cat_stats: dict = {}
         self.approvals: dict[str, dict] = {}
@@ -101,7 +112,7 @@ class Run:
         ai_events = [e for e in self.audit if e.model]
         cost = round(sum(e.cost_usd for e in ai_events), 4)
         ai_cat_calls = sum(1 for e in ai_events if e.stage == "categorize")
-        ai_items = sum(1 for t in decided if t.decision.method in {"ai", "ai+rule", "receipt+ai"})
+        ai_items = sum(1 for t in decided if t.decision.method in {"ai", "ai+rule", "receipt+ai", "ai+research"})
         return {
             "documents": len(self.documents),
             "transactions": len(self.txns),
@@ -112,7 +123,9 @@ class Run:
             "needs_review": len(review),
             "high_confidence": len([t for t in decided if not t.decision.needs_review and t.decision.confidence >= 0.9]),
             "auto_rate": round((len(decided) - len(review)) / len(decided) * 100, 1) if decided else 0.0,
-            "no_ai_rate": round(sum(1 for t in decided if t.decision.method in {"rule", "memory", "transfer-match"}) / len(decided) * 100, 1) if decided else 0.0,
+            "no_ai_rate": round(sum(1 for t in decided if t.decision.method in {"rule", "memory", "transfer-match", "history", "ar-match"}) / len(decided) * 100, 1) if decided else 0.0,
+            "payouts": len(self.payouts),
+            "web_searches": sum(r.get("searches", 0) for r in self.research),
             "entries": len(self.entries),
             "entries_balanced": all(je.balanced for je in self.entries) if self.entries else False,
             "total_debits": sum((je.total_debits for je in self.entries), 0),
@@ -138,7 +151,10 @@ class Run:
                 "coa": [a for a in chart.sorted_accounts()] if chart else [],
                 "entries": self.entries, "findings": self.findings, "audit": self.audit,
                 "reconciliation": self.recon, "trial_balance": self.tb, "pnl": self.pnl,
-                "readiness": self.readiness, "insights": self.insights, "match_stats": self.match_stats,
+                "readiness": self.readiness, "match_stats": self.match_stats, "payouts": self.payouts,
+                "statements": self.statements, "history": self.history, "research": self.research,
+                "locations": self.locations, "by_location": self.by_location, "analytics": self.analytics, "sol": self.sol,
+                "questions": self.questions,
                 "categorize_stats": self.cat_stats, "metrics": self.metrics(), "engine": ENGINE_VERSION,
             })
 

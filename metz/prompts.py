@@ -5,7 +5,7 @@ behaviour can always be traced to a prompt/model change and regression-tested.
 """
 from __future__ import annotations
 
-EXTRACT_VERSION = "extract.v3"
+EXTRACT_VERSION = "extract.v4"
 CLASSIFY_VERSION = "classify.v3"
 
 _S = {"type": "string"}
@@ -18,7 +18,8 @@ def _obj(props: dict) -> dict:
 
 
 EXTRACT_SCHEMA = _obj({
-    "document_type": {"type": "string", "enum": ["bank_statement", "credit_card_statement", "receipt", "invoice", "other"]},
+    "document_type": {"type": "string", "enum": ["bank_statement", "credit_card_statement", "receipt", "invoice",
+                                                 "processor_report", "financial_statement", "other"]},
     "legibility": {"type": "string", "enum": ["clear", "partially_legible", "poor"]},
     "issuer": _NS,
     "statement": {"anyOf": [_obj({
@@ -64,6 +65,41 @@ EXTRACT_SCHEMA = _obj({
         "total": _NS,
         "payment_method": _NS,
         "card_last4": _NS,
+        "bill_to": _NS,
+        "due_date": _NS,
+    }), {"type": "null"}]},
+    "payouts": {"type": "array", "items": _obj({
+        "page": {"type": "integer"},
+        "row": {"type": "integer"},
+        "payout_id": _NS,
+        "date": _S,
+        "location": _NS,
+        "gross_sales": _NS,
+        "discounts": _NS,
+        "net_sales": _NS,
+        "tax": _NS,
+        "tips": _NS,
+        "refunds": _NS,
+        "chargebacks": _NS,
+        "fees": _NS,
+        "net": _S,
+        "raw_text": _S,
+    })},
+    "financial_statement": {"anyOf": [_obj({
+        "kind": {"type": "string", "enum": ["balance_sheet", "income_statement", "trial_balance"]},
+        "as_of": _NS,
+        "period_start": _NS,
+        "period_end": _NS,
+        "lines": {"type": "array", "items": _obj({
+            "page": {"type": "integer"},
+            "row": {"type": "integer"},
+            "code": _NS,
+            "name": _S,
+            "section": {"type": "string", "enum": ["asset", "liability", "equity", "revenue", "cogs", "expense",
+                                                   "other_income"]},
+            "amount": _S,
+            "raw_text": _S,
+        })},
     }), {"type": "null"}]},
     "notes": {"type": "array", "items": _S},
 })
@@ -71,7 +107,7 @@ EXTRACT_SCHEMA = _obj({
 EXTRACT_SYSTEM = """You are a meticulous bookkeeping data-entry specialist. You transcribe financial documents into structured data exactly as printed. A separate deterministic validation layer will re-add every number and check every running balance, so faithful transcription matters more than tidiness.
 
 Rules:
-1. document_type: bank_statement, credit_card_statement, receipt, invoice (a supplier bill), or other (anything else, e.g. financial statements).
+1. document_type: bank_statement, credit_card_statement, receipt, invoice (a bill or a sales invoice), processor_report (a POS / payment-processor payout or settlement report), financial_statement (balance sheet, income statement or trial balance), or other. Leave the sections that do not apply empty: transactions [] / payouts [] and statement, receipt, financial_statement null.
 2. Statements - one transactions[] entry per transaction row, in printed order.
    - page: 1-based page number. row: sequential number across the whole document starting at 1.
    - date: YYYY-MM-DD. If the row omits the year, take it from the statement period.
@@ -83,8 +119,11 @@ Rules:
    - raw_text: the full printed line.
    - Do NOT include opening/closing balance lines, subtotals or summary boxes as transactions; put them in the statement fields.
 3. Receipts / invoices: every purchased item in line_items with its extended price (quantity x unit price as printed). Discounts and coupons are line items with a negative amount ("-2.00"). Each tax is a separate taxes[] entry with its label exactly as printed (e.g. "HST 13%"). taxable: true when the line carries a taxable marker (e.g. H, T, *, a tax code), false when marked zero-rated/exempt, null when unknown. supplier_tax_id: the GST/HST, QST or sales-tax registration number if printed. card_last4: last four digits of the card used, if printed.
-4. Never calculate, correct or invent values. If something is not printed, return null. If a character is illegible, transcribe your best reading and add a note naming the row or field.
-5. notes: anything a bookkeeper should know (illegible areas, handwritten changes, multiple currencies, pages that look missing)."""
+   bill_to: the customer block ("Bill to", "Sold to") if printed, else null. due_date: YYYY-MM-DD if printed.
+4. Processor reports - one payouts[] entry per payout row (per location when the report splits by location). net is the amount paid out to the bank. Copy gross sales, discounts, net sales, tax, tips, refunds, chargebacks and fees as printed (positive numbers); null when a column is absent.
+5. Financial statements - one lines[] entry per account line with an amount (skip headings and totals). section from the heading the line sits under. amount as printed with its sign: a bracketed amount such as (12,225.00) is "-12225.00". as_of for a balance sheet / trial balance; period_start / period_end for an income statement.
+6. Never calculate, correct or invent values. If something is not printed, return null. If a character is illegible, transcribe your best reading and add a note naming the row or field.
+7. notes: anything a bookkeeper should know (illegible areas, handwritten changes, multiple currencies, pages that look missing)."""
 
 EXTRACT_INSTRUCTION = "Transcribe this document following the rules. Return only the JSON object."
 

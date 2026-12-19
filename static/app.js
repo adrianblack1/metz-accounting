@@ -30,26 +30,27 @@ const TENANT = localStorage.getItem("metz_tenant") || (() => {
 
 const S = {
   config: null, run: null, runId: null, tab: "overview", files: [], samples: [], runs: [],
-  profile: { business_name: "", owner_name: "", industry: "auto", legal_structure: "corporation", country: "CA", province: "ON", gst_registered: true, cap_threshold: 2500 },
+  profile: { business_name: "", owner_name: "", industry: "auto", legal_structure: "corporation", country: "CA", province: "ON", gst_registered: true, cap_threshold: 2500, locations: "", allocation: "sales", supplier_research: true },
+  asking: false, factGroup: "all", chartTable: false, evalReport: null,
   txFilter: "all", txSearch: "", jeFilter: "all", docSel: null, showUnused: true, drawer: null, blobs: {}, pollTimer: null, startedAt: 0, memory: [],
 };
 const PRICES = { "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5], "claude-opus-5": [5, 25], "claude-sonnet-5": [2, 10] };
 const METHODS = [
   { key: "rule", label: "Accounting rules", desc: "Deterministic rules written by accountants", match: ["rule"], color: "var(--s1)" },
-  { key: "memory", label: "Client memory", desc: "Your earlier corrections, applied automatically", match: ["memory"], color: "var(--s2)" },
-  { key: "transfer", label: "Transfer match", desc: "Money moved between your own accounts", match: ["transfer-match"], color: "var(--s3)" },
-  { key: "ai", label: "AI, for leftovers", desc: "Claude, only where the layers above could not decide", match: ["ai", "ai+rule"], color: "var(--s4)" },
+  { key: "memory", label: "Client memory & history", desc: "Your approved corrections and your past ledger, applied automatically", match: ["memory", "history"], color: "var(--s2)" },
+  { key: "transfer", label: "Transfer & invoice match", desc: "Money between your own accounts, customer payments of invoices", match: ["transfer-match", "ar-match"], color: "var(--s3)" },
+  { key: "ai", label: "AI, for leftovers", desc: "Claude, only where the layers above could not decide (with web research for unknown suppliers)", match: ["ai", "ai+rule", "ai+research"], color: "var(--s4)" },
   { key: "receipt", label: "Receipt lines + AI", desc: "Itemized receipts, coded line by line", match: ["receipt+ai"], color: "var(--s5)" },
   { key: "other", label: "Human or unresolved", desc: "Decided by a person, or left in suspense", match: ["human", "fallback"], color: "var(--s-neutral)" },
 ];
-const METHOD_LABEL = { rule: "Rule", memory: "Memory", "transfer-match": "Transfer match", ai: "AI", "ai+rule": "AI + rule", "receipt+ai": "Receipt + AI", fallback: "Unresolved", human: "Human" };
-const KIND = { bank_statement: "Bank statement", credit_card_statement: "Card statement", receipt: "Receipt", invoice: "Invoice", other: "Other document", duplicate: "Duplicate file", unknown: "—" };
-const ORIGIN = { statement: ["From statement", "tag-stmt"], detected: ["Detected in data", ""], policy: ["Policy", "tag-line"], template: ["Industry template", ""], ai_suggested: ["AI suggestion", "tag-ai"] };
+const METHOD_LABEL = { rule: "Rule", memory: "Memory", history: "Client history", "transfer-match": "Transfer match", "ar-match": "Invoice payment", ai: "AI", "ai+rule": "AI + rule", "ai+research": "AI + research", "receipt+ai": "Receipt + AI", fallback: "Unresolved", human: "Human" };
+const KIND = { bank_statement: "Bank statement", credit_card_statement: "Card statement", receipt: "Receipt", invoice: "Supplier invoice", sales_invoice: "Sales invoice", processor_report: "Payout report", financial_statement: "Financial statement", gl_export: "Ledger export", other: "Other document", duplicate: "Duplicate file", unknown: "—" };
+const ORIGIN = { statement: ["From statement", "tag-stmt"], detected: ["Detected in data", ""], policy: ["Policy", "tag-line"], template: ["Industry template", ""], ai_suggested: ["AI suggestion", "tag-ai"], historical: ["Client history", "tag-stmt"] };
 const TYPE_ORDER = [["asset", "Assets"], ["liability", "Liabilities"], ["equity", "Equity"], ["revenue", "Revenue"], ["cogs", "Cost of goods sold"], ["expense", "Operating expenses"], ["other_income", "Other income"]];
 const PROVINCES = { ON: "Ontario", BC: "British Columbia", AB: "Alberta", QC: "Quebec", NS: "Nova Scotia", NB: "New Brunswick", NL: "Newfoundland and Labrador", PE: "Prince Edward Island", MB: "Manitoba", SK: "Saskatchewan", YT: "Yukon", NT: "Northwest Territories", NU: "Nunavut" };
 const STRUCTURES = [["corporation", "Corporation"], ["sole_proprietor", "Sole proprietor"], ["partnership", "Partnership"]];
-const STAGE_LABEL = { coa: "Chart of accounts", ingest: "Extract", ai: "AI" };
-const NAV = [["overview", "Overview", "overview"], ["documents", "Documents", "files"], ["coa", "Chart of accounts", "layers"], ["transactions", "Transactions", "list"],
+const STAGE_LABEL = { coa: "Chart of accounts", ingest: "Extract", ai: "AI", ask: "Ask Sol", analysis: "Sol analysis", history: "Client history", research: "Supplier research", settlement: "Payout report", receivable: "Receivable", location: "Location" };
+const NAV = [["overview", "Overview", "overview"], ["analysis", "Sol analysis", "sun"], ["documents", "Documents", "files"], ["coa", "Chart of accounts", "layers"], ["transactions", "Transactions", "list"],
   ["review", "Review", "review"], ["journal", "Journal entries", "book"], ["financials", "Financials", "chart"], ["audit", "Audit & cost", "clock"]];
 
 /* ------------------------------------------------------------------ icons (24px line set) */
@@ -90,6 +91,7 @@ const IP = {
   shieldc: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   corner: '<path d="M15 10l5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>',
@@ -153,6 +155,11 @@ function fileType(name) {
 }
 const fi = (name) => `<span class="fi" aria-hidden="true">${fileType(name)}</span>`;
 function sampleKind(n) {
+  if (/square|payout/i.test(n)) return "Square payout report, two locations (CSV)";
+  if (/balance_sheet/i.test(n)) return "Prior balance sheet: opening balances (CSV)";
+  if (/income_statement/i.test(n)) return "Prior-year income statement: trend baseline (CSV)";
+  if (/general_ledger/i.test(n)) return "Accounting export: 10 months of ledger history (CSV)";
+  if (/INV-/i.test(n)) return "Sales invoice issued by the café, photo";
   if (/\.csv$/i.test(n)) return "Same chequing account as a CSV export (alternative)";
   if (/visa|card/i.test(n)) return "Credit card statement";
   if (/chequing|bank/i.test(n)) return "Bank statement";
@@ -238,6 +245,8 @@ function setRun(r) {
   S.D = new Map(r.documents.map((x) => [x.id, x]));
   S.J = new Map(r.entries.map((x) => [x.id, x]));
   S.A = new Map(r.coa.map((x) => [x.code, x]));
+  S.F = new Map(((r.analytics || {}).facts || []).map((x) => [x.id, x]));
+  S.P = new Map((r.payouts || []).map((x) => [x.id, x]));
 }
 
 async function refresh() {
@@ -254,7 +263,7 @@ function renderHome() {
   const c = S.config, p = S.profile;
   const inds = Object.entries(c.industries).map(([k, v]) => `<option value="${esc(k)}" ${p.industry === k ? "selected" : ""}>${esc(v)}</option>`).join("");
   const provs = Object.entries(PROVINCES).map(([k, v]) => `<option value="${k}" ${p.province === k ? "selected" : ""}>${esc(v)}</option>`).join("");
-  const defaultSet = c.samples.map((s) => s.name).filter((n) => !n.endsWith(".csv"));
+  const defaultSet = c.samples.map((s) => s.name).filter((n) => !/^lakeshore_chequing.*\.csv$/i.test(n));
   const steps = [
     ["cpu", "Read", "Claude reads PDFs and photos. CSV and Excel files are parsed by code, at no AI cost."],
     ["shieldc", "Prove", "Code recomputes running balances, totals and tax. Rows that don't add up are flagged, not booked."],
@@ -278,7 +287,7 @@ function renderHome() {
       </div>
       <div class="samples">
         <div class="samples-h"><div><h3>Sample documents</h3>
-          <p>A fictional café's November books with the traps a real month has: processor payouts, an owner's deposit, a loan payment, a duplicate charge and personal items on a receipt. All data is synthetic.</p></div>
+          <p>A fictional two-location café's November: statements, receipts, a Square payout report, last year's statements, a ledger export and a sales invoice, with the traps a real month has (net payouts, an owner's deposit, a blended loan payment, a duplicate charge, personal items). All data is synthetic.</p></div>
           <button class="btn" data-act="use-samples" data-names="${esc(defaultSet.join("|"))}">${ic("plus")}Use sample set</button></div>
         <ul class="slist">${c.samples.map((s) => `<li>${fi(s.name)}<span class="fn"><span class="nm" title="${esc(s.name)}">${esc(s.name)}</span><span class="sub">${esc(sampleKind(s.name))}</span></span>
           <a class="btn btn-ghost btn-sm icon-btn" href="/samples/${encodeURIComponent(s.name)}" target="_blank" rel="noopener" title="Open ${esc(s.name)}" aria-label="Open ${esc(s.name)}">${ic("ext")}</a></li>`).join("")}</ul>
@@ -299,6 +308,11 @@ function renderHome() {
             <label class="field">${p.country === "CA" ? "Province" : "State"}${p.country === "CA" ? `<select class="input" id="p-province" data-p="province">${provs}</select>` : `<input class="input" id="p-province" data-p="province" value="${esc(p.province)}" maxlength="2" placeholder="NY">`}</label>
           </div>
           <label class="field">Capitalization threshold<input class="input" id="p-cap" type="number" min="0" step="100" data-p="cap_threshold" value="${esc(p.cap_threshold)}"><span class="hint">Purchases at or above this amount are proposed as fixed assets.</span></label>
+          <label class="field">Locations or departments<input class="input" data-p="locations" value="${esc(p.locations)}" placeholder="Optional, e.g. Ossington, Queen West"><span class="hint">Also detected from payout reports. Shared costs are allocated across them.</span></label>
+          <div class="pair">
+            <label class="field">Shared-cost allocation<select class="input" data-p="allocation"><option value="sales" ${p.allocation !== "equal" ? "selected" : ""}>By share of sales</option><option value="equal" ${p.allocation === "equal" ? "selected" : ""}>Equally</option></select></label>
+            <label class="switch" style="align-self:end"><span><b>Supplier research</b><span class="sub">Web search for unknown merchants (name only).</span></span><input type="checkbox" data-p="supplier_research" ${p.supplier_research ? "checked" : ""}></label>
+          </div>
           <label class="switch"><span><b>GST/HST registrant</b><span class="sub">${p.country === "CA" ? "Claims input tax credits on business purchases." : "Applies to Canadian businesses only."}</span></span>
             <input type="checkbox" id="p-gst" data-p="gst_registered" ${p.gst_registered ? "checked" : ""} ${p.country !== "CA" ? "disabled" : ""}></label>
         </div>
@@ -413,10 +427,11 @@ function renderResults() {
       <section class="panel">${stageList(r.stages, false)}</section></div>`;
     return;
   }
-  const fn = { overview: tabOverview, documents: tabDocuments, coa: tabCoa, transactions: tabTransactions, journal: tabJournal, review: tabReview, financials: tabFinancials, audit: tabAudit }[S.tab] || tabOverview;
+  const fn = { overview: tabOverview, analysis: tabAnalysis, documents: tabDocuments, coa: tabCoa, transactions: tabTransactions, journal: tabJournal, review: tabReview, financials: tabFinancials, audit: tabAudit }[S.tab] || tabOverview;
   app.innerHTML = `<div class="page">${fn()}</div>`;
   if (S.tab === "documents") loadPreview();
   if (S.tab === "review") loadMemory();
+  if (S.tab === "audit") loadEval();
 }
 const renderTab = renderResults;
 
@@ -435,7 +450,7 @@ function tabOverview() {
   const total = decided.length || 1;
   const share = (n) => Math.round((n / total) * 100);
   const bar = counts.filter((c) => c.n).map((c) => `<div style="flex:${c.n};background:${c.color}" data-tip="${esc(c.label)}: ${c.n} (${share(c.n)}%)"></div>`).join("");
-  const chain = [["Transfers", "m-transfer-match"], ["Client memory", "m-memory"], ["Rules", "m-rule"], ["AI for leftovers", "m-ai"], ["Guardrails", "m-plain"], ["Human review", "m-human"]];
+  const chain = [["Transfers & invoices", "m-transfer-match"], ["Client memory", "m-memory"], ["Rules", "m-rule"], ["Client history", "m-memory"], ["AI for leftovers", "m-ai"], ["Guardrails", "m-plain"], ["Human review", "m-human"]];
   const sevKind = { critical: "critical", warning: "warning", info: "info" };
   const items = r.readiness.items, okN = items.filter((i) => i.ok).length;
   const meta = [
@@ -470,11 +485,7 @@ function tabOverview() {
             <tr class="tot"><td>Total</td><td class="right num">${decided.length}</td><td class="right num">100%</td></tr></tbody></table>
         </div>
       </section>
-      <section class="panel">
-        ${panelHead(`<span class="sol">${ic("sun")}Sol</span> insights`, "Computed from verified figures. Each insight lists its evidence; click a reference to see the transaction.")}
-        <div class="panel-t">${r.insights.map((i) => `<div class="insight"><div class="tt"><span>${esc(i.title)}</span><span class="tag">${esc(cap(i.confidence))}</span></div>
-          <div class="tx">${esc(i.text)}</div>${i.evidence.length ? `<div class="refs">${[...new Set(i.evidence)].slice(0, 12).map((x) => ref("txn", x)).join("")}</div>` : ""}</div>`).join("") || `<div class="empty">No insights for this period</div>`}</div>
-      </section>
+      ${solSummary()}
       <section class="panel">
         ${panelHead("Processing pipeline", "Deterministic code everywhere except reading PDFs and photos, and categorizing what the rules could not decide.")}
         <ol class="pipe panel-t">${r.stages.map((s) => `<li>${ico(s.status === "done" ? "pass" : s.status === "error" ? "fail" : "info")}<div><div class="pl">${esc(s.label)}</div><div class="sub">${esc(s.detail)}</div></div><span class="sub num">${s.ms ?? 0} ms</span></li>`).join("")}</ol>
@@ -497,6 +508,161 @@ function tabOverview() {
   </div>`;
 }
 
+/* ---------- Sol analysis */
+const FACT_GROUPS = [["all", "All"], ["performance", "Performance"], ["trends", "Trends"], ["costs", "Costs"], ["cash", "Cash"], ["locations", "Locations"],
+  ["balance", "Balances"], ["anomalies", "Unusual"], ["risks", "Risks"], ["close", "Close"], ["accounts", "Accounts"], ["limitations", "Limits"]];
+const FACT_STATUS = { verified: ["good", "Verified"], estimated: ["info", "Estimate"], incomplete: ["warning", "Incomplete"] };
+const SEV_KIND = { high: "critical", medium: "warning", low: "info" };
+const STMT_NAME = { income_statement: "Income statement", balance_sheet: "Balance sheet", cash_flow: "Cash flow" };
+const fact = (id) => (S.F && S.F.get(id)) || null;
+function factChip(id) {
+  const f = fact(id);
+  if (!f) return "";
+  const tip = `${f.label}: ${f.display}. ${f.basis}${f.caveat ? ` (${f.caveat})` : ""}`;
+  return `<button class="fref" data-act="fact" data-id="${esc(id)}" data-tip="${esc(tip)}">${esc(f.label.length > 34 ? f.label.slice(0, 32) + "…" : f.label)}<span class="fv">${esc(String(f.display).slice(0, 18))}</span></button>`;
+}
+const factChips = (ids) => (ids && ids.length ? `<div class="frefs">${[...new Set(ids)].map(factChip).join("")}</div>` : "");
+function solSource(sol) {
+  if (!sol || sol.source === "none") return st("neutral", "No analysis");
+  return sol.source === "ai" ? `<span class="tag tag-ai" title="${esc(sol.model || "")}">Written by Claude, checked by code</span>` : `<span class="tag">Written by rules</span>`;
+}
+
+function solSummary() {
+  const r = S.run, sol = r.sol || {}, n = sol.narrative;
+  const v = sol.validation || {};
+  if (!n) return `<section class="panel">${panelHead(`<span class="sol">${ic("sun")}Sol</span> analysis`, "No facts could be computed for this run.")}</section>`;
+  const recs = (n.recommendations || []).slice(0, 3);
+  return `<section class="panel">
+    ${panelHead(`<span class="sol">${ic("sun")}Sol</span> analysis`, `${(r.analytics.facts || []).length} verified facts · ${v.passed || 0} of ${v.checked || 0} statements passed the evidence check`, `<button class="btn btn-sm" data-act="tab" data-tab="analysis">Open analysis</button>`)}
+    <div class="panel-b">
+      ${sol.stale ? `<div class="note note-warn" style="margin-bottom:12px">${ic("alert")}<div>The books changed after this analysis was written. Open it to regenerate.</div></div>` : ""}
+      <p class="sol-head">${esc(n.headline)}</p>
+      ${recs.length ? `<h3 class="h3" style="margin-top:14px">Top recommendations</h3><ol class="recs-mini">${recs.map((x) => `<li><b>${esc(x.title)}</b><span class="sub"> · ${esc(cap(x.impact))} impact</span></li>`).join("")}</ol>` : ""}
+    </div></section>`;
+}
+
+function weeklyChart(series) {
+  if (!series || !series.length) return `<div class="empty">No dated entries to chart</div>`;
+  const W = 640, H = 220, padL = 56, padR = 8, padT = 10, padB = 26;
+  const vals = series.flatMap((s) => [s.revenue, s.spend]);
+  const max = Math.max(1, ...vals), min = Math.min(0, ...vals);
+  const nice = (x) => { const p = Math.pow(10, Math.floor(Math.log10(x))); return Math.ceil(x / p) * p; };
+  const top = nice(max), bottom = min < 0 ? -nice(-min) : 0;
+  const y = (v) => padT + (H - padT - padB) * (top - v) / (top - bottom);
+  const band = (W - padL - padR) / series.length, bw = Math.min(26, (band - 18) / 2);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((k) => bottom + (top - bottom) * k);
+  const kfmt = (v) => (Math.abs(v) >= 1000 ? `$${(v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1)}k` : `$${Math.round(v)}`);
+  const bar = (x, v, cls, tip) => {
+    const y0 = y(0), y1 = y(v), h = Math.max(1, Math.abs(y0 - y1)), top_ = Math.min(y0, y1);
+    const r = Math.min(4, h / 2, bw / 2);
+    const d = v >= 0
+      ? `M${x},${y0}V${top_ + r}Q${x},${top_} ${x + r},${top_}H${x + bw - r}Q${x + bw},${top_} ${x + bw},${top_ + r}V${y0}Z`
+      : `M${x},${y0}V${top_ + h - r}Q${x},${top_ + h} ${x + r},${top_ + h}H${x + bw - r}Q${x + bw},${top_ + h} ${x + bw},${top_ + h - r}V${y0}Z`;
+    return `<g class="hit" data-tip="${esc(tip)}"><rect x="${x - 4}" y="${padT}" width="${bw + 8}" height="${H - padT - padB}" fill="transparent"/><path class="${cls}" d="${d}"/></g>`;
+  };
+  const marks = series.map((s, i) => {
+    const x0 = padL + band * i + (band - (bw * 2 + 2)) / 2;
+    return bar(x0, s.revenue, "mk-rev", `Week of ${s.label}: revenue ${money(s.revenue)}`) + bar(x0 + bw + 2, s.spend, "mk-spend", `Week of ${s.label}: spending ${money(s.spend)}`)
+      + `<text class="ax" x="${padL + band * i + band / 2}" y="${H - 8}" text-anchor="middle">${esc(s.label)}</text>`;
+  }).join("");
+  const grid = ticks.map((t) => `<line class="${t === 0 ? "base" : "grid"}" x1="${padL}" x2="${W - padR}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" x="${padL - 8}" y="${y(t) + 4}" text-anchor="end">${kfmt(t)}</text>`).join("");
+  const svg = `<svg viewBox="0 0 ${W} ${H}" class="wchart" role="img" aria-label="Weekly revenue and spending, ${series.length} weeks">${grid}${marks}</svg>`;
+  const table = `<table class="tbl compact inset"><thead><tr><th>Week of</th><th class="right">Revenue</th><th class="right">Spending</th><th class="right">Difference</th></tr></thead><tbody>
+    ${series.map((s) => `<tr><td>${esc(s.label)}</td><td class="right num">${money(s.revenue)}</td><td class="right num">${money(s.spend)}</td><td class="right num">${fsAmt(s.revenue - s.spend)}</td></tr>`).join("")}</tbody></table>`;
+  return `<div class="chart-h"><div class="legend"><span><i class="sw" style="background:var(--s1)"></i>Revenue</span><span><i class="sw" style="background:var(--s2)"></i>Spending (cost of sales + expenses)</span></div>
+    <button class="btn btn-ghost btn-sm" data-act="chart-table">${S.chartTable ? "Show chart" : "Show table"}</button></div>${S.chartTable ? table : svg}`;
+}
+
+function askBlock(a) {
+  const tag = a.source === "ai" ? (a.validated ? st("good", "Figures verified") : st("warning", "Not verified, withheld")) : `<span class="tag">Rules lookup</span>`;
+  return `<div class="qa"><div class="q">${ic("user")}<span>${esc(a.question)}</span></div>
+    <div class="a"><div class="a-h"><span class="sol">${ic("sun")}Sol</span>${tag}${a.cannot_answer ? st("info", "Not answerable from these books") : ""}</div>
+      <p>${esc(a.answer)}</p>
+      ${a.missing_data && a.missing_data.length ? `<div class="sub" style="margin-top:6px"><b>Would need:</b> ${a.missing_data.map(esc).join("; ")}</div>` : ""}
+      ${factChips(a.fact_ids)}${a.txn_ids && a.txn_ids.length ? `<div class="refs">${a.txn_ids.map((x) => ref("txn", x)).join("")}</div>` : ""}
+      ${a.follow_ups && a.follow_ups.length ? `<div class="sugs">${a.follow_ups.map((q) => `<button class="chip" data-act="ask-suggest" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}
+    </div></div>`;
+}
+
+function tabAnalysis() {
+  const r = S.run, sol = r.sol || {}, n = sol.narrative, v = sol.validation || {}, facts = (r.analytics || {}).facts || [];
+  const ai = S.config.ai.enabled;
+  const regen = `<button class="btn" data-act="sol-regen" ${S.asking ? "disabled" : ""}>${ic("refresh")}${ai ? "Regenerate with Claude" : "Regenerate"}</button>`;
+  if (!n) return `${pageHead("Sol analysis", "Sol needs reconciled books to analyze.", regen)}<section class="panel"><div class="empty">No facts could be computed for this run.</div></section>`;
+  const short = (x) => { const c = String(x || "").split("; ")[0]; return c.length > 80 ? c.slice(0, 78).replace(/\s+\S*$/, "") + "…" : c; };
+  const k = (id, lbl, sub) => {
+    const f = fact(id); if (!f) return "";
+    const [kind, t] = FACT_STATUS[f.status] || ["neutral", f.status];
+    return kpi(lbl || f.label, f.display, sub || short(f.status === "verified" ? f.basis : f.caveat || f.basis), f.status === "verified" ? "" : st(kind, t));
+  };
+  const rev = fact("pnl.revenue");
+  const days = fact("cash.days_on_hand");
+  const bySec = Object.fromEntries((n.sections || []).map((s) => [s.key, s]));
+  const secs = (n.sections || []).map((s) => `<article class="sec-card"><h3>${esc(s.title || cap(label(s.key)))}</h3><p>${esc(s.body)}</p>${factChips(s.fact_ids)}</article>`).join("");
+  const groups = FACT_GROUPS.filter(([g]) => g === "all" || facts.some((f) => f.group === g));
+  const shown = facts.filter((f) => S.factGroup === "all" || f.group === S.factGroup);
+  const refHtml = (f) => (f.refs || []).slice(0, 6).map((x) => (["txn", "doc", "je", "account", "receipt"].includes(x.type) ? ref(x.type, x.id) : `<span class="tag">${esc(x.id)}</span>`)).join("") + ((f.refs || []).length > 6 ? `<span class="sub">+${f.refs.length - 6}</span>` : "");
+  const qs = [...(r.questions || [])].reverse();
+  const starters = ["Why did we lose money this month?", "How much did card processing cost us?", "Which location is more profitable?", "How many days of cash do we have?"];
+  return `${pageHead("Sol analysis", "Every figure below is computed by code from the reconciled books. Sol explains it in plain language and may cite only those figures; code removes any sentence with a number it cannot trace.", `${solSource(sol)}${regen}`)}
+  ${sol.stale ? `<div class="note note-warn" style="margin-bottom:16px">${ic("alert")}<div><b>The books changed after this analysis was written.</b> The figures below are current; the narrative may not be. Regenerate to rewrite it from the updated facts.</div></div>` : ""}
+  <div class="kpis">
+    ${k("pnl.revenue", "Revenue", rev && rev.status === "incomplete" ? "Some processor payouts are not recognized yet. See the facts table" : "")}${k("pnl.gross_margin", "Gross margin")}${k("pnl.net_income", "")}
+    ${k("cash.closing", "Cash at period end", days ? `${days.display} of operating payments on hand` : "")}${k("cost.prime_pct", "Prime cost", "Cost of sales + labour, as % of revenue")}${k("close.score", "Close readiness")}
+  </div>
+  <div class="cols">
+    <div class="vstack">
+      <section class="panel"><div class="panel-b sol-lead">
+        <span class="sol">${ic("sun")}Sol</span><h2>${esc(n.headline)}</h2><p>${esc(n.summary)}</p>
+        ${sol.note ? `<div class="sub" style="margin-top:8px">${esc(sol.note)}</div>` : ""}</div></section>
+      <section class="panel">${panelHead("Revenue and spending by week", "From the proposed journal entries, by entry date. Hover a bar for its amount.")}
+        <div class="panel-b">${weeklyChart((r.analytics || {}).series)}</div></section>
+      <div class="sec-grid">${secs}</div>
+      <section class="panel">${panelHead("Your statements in plain language")}
+        <div class="panel-t">${(n.statement_explanations || []).map((e) => `<div class="insight"><div class="tt"><span>${esc(STMT_NAME[e.statement] || e.statement)}</span></div><div class="tx">${esc(e.explanation)}</div>${factChips(e.fact_ids)}</div>`).join("") || `<div class="empty">No statement explanations</div>`}</div></section>
+    </div>
+    <div class="vstack">
+      <section class="panel">${panelHead("Ask Sol", ai ? "Answers use only these books. Every figure is checked against the cited facts before you see it." : "Rules-only mode: questions are answered by looking up matching verified figures.")}
+        <div class="panel-b">
+          <form class="ask" id="ask-form"><input class="input" id="ask-q" maxlength="500" placeholder="Ask about this period's numbers" aria-label="Question for Sol" ${S.asking ? "disabled" : ""}>
+            <button class="btn btn-primary" type="submit" ${S.asking ? "disabled" : ""}>${S.asking ? "Checking…" : "Ask"}</button></form>
+          ${qs.length ? "" : `<div class="sugs">${starters.map((q) => `<button class="chip" data-act="ask-suggest" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>`}
+          <div class="qas">${qs.map(askBlock).join("")}</div>
+        </div></section>
+      <section class="panel">${panelHead("Recommendations", "Actions for you or your bookkeeper. Sol never posts entries or moves money.")}
+        <ol class="recs panel-t">${(n.recommendations || []).map((x) => `<li><div class="rt"><b>${esc(x.title)}</b><span class="tag">${esc(cap(x.impact))} impact</span><span class="tag">${esc(cap(x.effort))}</span></div><p>${esc(x.detail)}</p>${factChips(x.fact_ids)}</li>`).join("") || `<li class="empty">No recommendations</li>`}</ol></section>
+      <section class="panel">${panelHead("Risks")}
+        <ul class="recs panel-t">${(n.risks || []).map((x) => `<li><div class="rt">${st(SEV_KIND[x.severity] || "info", cap(x.severity))}<b>${esc(x.title)}</b></div><p>${esc(x.detail)}</p>${factChips(x.fact_ids)}</li>`).join("") || `<li class="empty">No risks identified from these books</li>`}</ul></section>
+      <section class="panel">${panelHead("What Sol cannot tell from these books", "Stated instead of guessed.")}
+        <div class="panel-b"><ul class="lims">${(n.limitations || []).map((x) => `<li>${ic("info")}<span>${esc(x.text)}</span></li>`).join("")}</ul>
+          ${(n.questions_for_owner || []).length ? `<h3 class="h3" style="margin-top:14px">Questions for the owner</h3><ul class="lims">${n.questions_for_owner.map((q) => `<li>${ic("user")}<span>${esc(q)}</span></li>`).join("")}</ul>` : ""}</div></section>
+      <section class="panel">${panelHead("Evidence check", "Code re-reads every statement Sol made before it is shown.")}
+        <div class="panel-b"><div class="kv"><span class="k">Written by</span><span>${sol.source === "ai" ? esc(sol.model || "Claude") : "Rules template (no AI)"}</span>
+          <span class="k">Prompt</span><span class="mono">${esc(sol.version || "")}</span>
+          <span class="k">Passed</span><span class="num">${v.passed || 0} of ${v.checked || 0} statements</span>
+          <span class="k">Facts</span><span class="num">${facts.length} · hash <span class="mono">${esc(String(sol.facts_hash || "").slice(0, 10))}</span></span>
+          ${sol.cost_usd ? `<span class="k">Cost</span><span class="num">$${Number(sol.cost_usd).toFixed(4)}</span>` : ""}</div>
+          ${(v.rejected || []).length ? `<h3 class="h3" style="margin-top:14px">Removed before you saw them</h3><ul class="checklist">${v.rejected.map((x) => `<li>${ico("fail")}<div><b>${esc(cap(x.where))}${x.title ? ": " + esc(x.title) : ""}</b><div class="sub">${esc(x.reason)}</div></div></li>`).join("")}</ul>` : `<p class="sub" style="margin-top:10px">Nothing was removed.</p>`}</div></section>
+    </div>
+  </div>
+  <section class="panel" style="margin-top:20px">${panelHead("Verified facts", "The only numbers Sol may use. Each shows how it was computed and links to its evidence.")}
+    <div class="panel-b" style="padding-bottom:8px"><div class="seg" role="group" aria-label="Filter facts">${groups.map(([g, l]) => `<button class="${S.factGroup === g ? "on" : ""}" data-act="fact-group" data-k="${g}" aria-pressed="${S.factGroup === g}">${l}<span class="c">${g === "all" ? facts.length : facts.filter((f) => f.group === g).length}</span></button>`).join("")}</div></div>
+    <div class="tbl-wrap panel-t"><table class="tbl" style="min-width:860px"><thead><tr><th style="min-width:220px">Fact</th><th class="right">Value</th><th>Status</th><th>How it was computed</th><th>Evidence</th></tr></thead><tbody>
+      ${shown.map((f) => `<tr id="fact-${esc(f.id)}"><td><b style="font-weight:500">${esc(f.label)}</b><div class="sub mono">${esc(f.id)}</div></td><td class="right num">${f.unit === "text" ? "" : esc(f.display)}</td>
+        <td>${st(...(FACT_STATUS[f.status] || ["neutral", f.status]))}</td><td class="small">${esc(f.basis)}${f.caveat ? `<div class="sub">${esc(f.caveat)}</div>` : ""}</td><td><div class="refs" style="margin:0">${refHtml(f)}</div></td></tr>`).join("")}
+    </tbody></table></div></section>`;
+}
+
+async function askSol(q) {
+  q = (q || "").trim();
+  if (q.length < 3 || S.asking) return;
+  S.asking = true; renderTab();
+  try {
+    await api(`/api/runs/${S.runId}/ask`, { method: "POST", body: { question: q } });
+    S.asking = false; await refresh();
+  } catch (e) { S.asking = false; renderTab(); toast(e.message, true); }
+}
+
 /* ---------- documents */
 function tabDocuments() {
   const r = S.run;
@@ -506,7 +672,7 @@ function tabDocuments() {
     const what = d.txn_ids.length ? plural(d.txn_ids.length, "row") : d.receipt_id ? "1 receipt" : "";
     return `<button class="doc ${d.id === S.docSel ? "on" : ""}" data-act="doc-select" data-id="${esc(d.id)}" aria-pressed="${d.id === S.docSel}">${fi(d.filename)}
       <span class="fn"><span class="nm" title="${esc(d.filename)}">${esc(d.filename)}</span><span class="sub">${esc(KIND[d.kind] || d.kind)}${what ? " · " + what : ""}</span>
-      <span class="chk">${d.status === "duplicate" ? st("neutral", "Duplicate file, ignored") : d.status === "error" ? st("critical", "Error") : `${st("good", `${pass} passed`)}${warn ? st("warning", `${warn} warning${warn > 1 ? "s" : ""}`) : ""}${fail ? st("critical", `${fail} failed`) : ""}`}</span></span></button>`;
+      <span class="chk">${d.status === "duplicate" ? st("neutral", "Duplicate file, ignored") : d.status === "error" ? st("critical", "Error") : !(pass + warn + fail) ? st("info", d.kind === "gl_export" ? "History, not re-booked" : "Read, no arithmetic to check") : `${st("good", `${pass} passed`)}${warn ? st("warning", `${warn} warning${warn > 1 ? "s" : ""}`) : ""}${fail ? st("critical", `${fail} failed`) : ""}`}</span></span></button>`;
   }).join("");
   const d = S.D.get(S.docSel);
   return `${pageHead("Documents", "Each file is read, then proven against itself: running balances, totals and tax are recomputed in code before anything is booked.")}
@@ -528,7 +694,14 @@ function docView(d) {
         <td class="right num muted">${money(t.balance)}</td><td>${t.status !== "active" ? `<span class="tag">${t.status === "duplicate" ? "Duplicate" : "Mirror"}</span>` : ""}</td></tr>`).join("")}
       </tbody></table></div>`;
   } else if (d.receipt_id) {
-    body = `<div class="section-h"><h3>Receipt</h3></div><div class="panel-b" style="padding-top:0">${receiptBlock(S.R.get(d.receipt_id))}</div>`;
+    body = `<div class="section-h"><h3>${d.kind === "sales_invoice" ? "Sales invoice" : "Receipt"}</h3></div><div class="panel-b" style="padding-top:0">${receiptBlock(S.R.get(d.receipt_id))}</div>`;
+  } else if (d.kind === "processor_report") body = payoutTable(d);
+  else if (d.kind === "financial_statement") body = statementTable(d);
+  else if (d.kind === "gl_export" && d.summary) {
+    const sm = d.summary;
+    body = `<div class="section-h"><h3>Ledger export</h3><span class="sub">Used only as history: it teaches categorization and locations, and is never re-booked.</span></div>
+      <div class="panel-b" style="padding-top:0"><div class="kv"><span class="k">Rows</span><span class="num">${sm.rows}</span><span class="k">Accounts</span><span class="num">${sm.accounts}</span>
+      ${sm.period ? `<span class="k">Period</span><span>${esc(drange(sm.period[0], sm.period[1]))}</span>` : ""}</div></div>`;
   }
   return `${panelHead(esc(d.filename), esc(facts.join(" · ")), `<button class="btn btn-sm" data-act="open-original" data-id="${esc(d.id)}">${ic("ext")}Open original</button>`)}
     <div class="panel-b">
@@ -539,6 +712,27 @@ function docView(d) {
         <div>${isPdf ? `<iframe class="preview" id="pv" title="Original document"></iframe>` : isImg ? `<img class="preview" id="pv" alt="Original document: ${esc(d.filename)}">` : `<div class="empty">${esc(d.filename)}</div>`}</div>
       </div>
     </div>${body}`;
+}
+
+function payoutTable(d) {
+  const sm = d.summary || {}, rows = (S.run.payouts || []).filter((p) => p.doc_id === d.id);
+  const stt = (p) => p.matched_txn_id ? st("good", "Deposited") : (p.checks || []).some((c) => /transit/i.test(c.name + c.detail)) ? st("info", "In transit") : st("warning", "No deposit found");
+  return `<div class="section-h"><h3>${esc(sm.processor || "Processor")} payouts</h3><span class="sub">Gross sales, tax, tips, refunds and fees per payout. Each is matched to its bank deposit; the arithmetic is re-checked in code.</span></div>
+    <div class="tbl-wrap" style="max-height:460px"><table class="tbl compact"><thead><tr><th>Payout</th><th>Date</th><th>Location</th><th class="right">Net sales</th><th class="right">Tax</th><th class="right">Tips</th><th class="right">Refunds</th><th class="right">Fees</th><th class="right">Deposit</th><th>Bank</th></tr></thead><tbody>
+    ${rows.map((p) => `<tr><td class="mono small">${esc(p.payout_id)}</td><td class="num">${dshort(p.date)}</td><td>${esc(p.location || "—")}</td><td class="right num">${money(p.net_sales)}</td><td class="right num">${money(p.tax)}</td>
+      <td class="right num">${money(p.tips)}</td><td class="right num">${Number(p.refunds) + Number(p.chargebacks) ? money(Number(p.refunds) + Number(p.chargebacks)) : ""}</td><td class="right num">${money(p.fees)}</td><td class="right num"><b style="font-weight:600">${money(p.net)}</b></td>
+      <td>${stt(p)}${p.matched_txn_id ? ` ${ref("txn", p.matched_txn_id)}` : ""}</td></tr>`).join("")}
+    <tr class="dbl"><td colspan="3">Total</td><td class="right num">${money(sm.net_sales)}</td><td class="right num">${money(sm.tax)}</td><td class="right num">${money(sm.tips)}</td><td class="right num">${money(sm.refunds)}</td><td class="right num">${money(sm.fees)}</td><td class="right num">${money(sm.net)}</td><td></td></tr></tbody></table></div>`;
+}
+function statementTable(d) {
+  const fs = (S.run.statements || []).find((x) => x.doc_id === d.id);
+  if (!fs) return "";
+  const name = { balance_sheet: "Balance sheet", income_statement: "Income statement", trial_balance: "Trial balance" }[fs.kind] || cap(label(fs.kind));
+  const when = fs.as_of ? `as at ${dlong(fs.as_of)}` : fs.period_start ? drange(fs.period_start, fs.period_end) : "";
+  return `<div class="section-h"><h3>${esc(name)} ${esc(when)}</h3><span class="sub">${fs.kind === "income_statement" ? "Used as the trend baseline for Sol." : "Its balances become the opening entry, then tie out against the statements."} Each line is mapped to the chart of accounts.</span></div>
+    <div class="tbl-wrap" style="max-height:460px"><table class="tbl compact"><thead><tr><th>Line</th><th>Section</th><th class="right">Amount</th><th>Mapped to</th></tr></thead><tbody>
+    ${fs.lines.map((l) => `<tr><td>${esc(l.name)}</td><td class="small">${esc(cap(label(l.section)))}</td><td class="right num">${money(l.amount)}</td>
+      <td>${l.account_code ? `${ref("account", l.account_code)} <span class="sub">${esc(label(l.mapped_by))}${l.confidence ? ` · ${pct(l.confidence)}` : ""}</span>` : `<span class="sub">Not mapped</span>`}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
 async function loadPreview() {
@@ -556,16 +750,19 @@ async function loadPreview() {
 
 function receiptBlock(rc) {
   if (!rc) return "";
-  const txn = rc.matched_txn_id && S.T.get(rc.matched_txn_id);
-  return `<div class="rc-h"><b>${esc(rc.merchant)}</b><span class="sub">${esc(cap(rc.doc_kind))} · ${dlong(rc.date)}${rc.supplier_tax_id ? ` · GST/HST ${esc(rc.supplier_tax_id)}` : ""}</span></div>
-    ${txn ? `<div class="note note-good">${ic("checkc")}<div>Matched to ${ref("txn", txn.id)} <b>${esc(txn.description)}</b>, ${money(txn.amount)} on ${dshort(txn.date)} (${esc(stmtLabel(txn.account_key))}), match score ${pct(rc.match_score)}.<div class="sub">${rc.match_reasons.map(esc).join(" · ")}</div></div></div>`
+  const txn = rc.matched_txn_id && S.T.get(rc.matched_txn_id), sale = rc.doc_kind === "sales_invoice";
+  const taxTag = (t) => (sale ? `${esc(t.kind)}, collected for the government` : `${esc(t.kind)}${t.recoverable ? ", recoverable (ITC)" : ", not recoverable"}`);
+  return `<div class="rc-h"><b>${esc(rc.merchant)}${sale && rc.customer ? ` → ${esc(rc.customer)}` : ""}</b><span class="sub">${esc(cap(label(rc.doc_kind)))}${rc.invoice_number ? ` ${esc(rc.invoice_number)}` : ""} · ${dlong(rc.date)}${sale && rc.due_date ? ` · due ${dlong(rc.due_date)}` : ""}${rc.supplier_tax_id ? ` · GST/HST ${esc(rc.supplier_tax_id)}` : ""}</span></div>
+    ${sale ? (txn ? `<div class="note note-good">${ic("checkc")}<div>Paid by the customer: ${ref("txn", txn.id)} ${money(txn.amount)} on ${dshort(txn.date)}. The receivable is cleared.</div></div>`
+      : `<div class="note note-info">${ic("info")}<div>Not paid yet: ${money(rc.total)} stays in accounts receivable${rc.due_date ? ` (due ${dlong(rc.due_date)})` : ""}. Revenue and HST are recorded when the invoice is issued.</div></div>`)
+    : txn ? `<div class="note note-good">${ic("checkc")}<div>Matched to ${ref("txn", txn.id)} <b>${esc(txn.description)}</b>, ${money(txn.amount)} on ${dshort(txn.date)} (${esc(stmtLabel(txn.account_key))}), match score ${pct(rc.match_score)}.<div class="sub">${rc.match_reasons.map(esc).join(" · ")}</div></div></div>`
       : `<div class="note note-warn">${ic("alert")}<div>No matching payment in the uploaded statements${rc.card_last4 ? ` (paid with card ••${esc(rc.card_last4)})` : ""}.</div></div>`}
     <div class="scroll-x"><table class="stmt"><thead><tr><th>Line</th><th>Tax</th><th>Account</th><th class="right">Amount</th></tr></thead><tbody>
       ${rc.lines.map((ln) => `<tr><td>${esc(ln.description)}${ln.reasoning ? `<div class="sub">${esc(ln.reasoning)}</div>` : ""}</td>
         <td class="sub">${ln.taxable === true ? "Taxable" : ln.taxable === false ? "Zero-rated" : "Unknown"}</td>
         <td>${ln.account_code ? acct(ln.account_code) : "—"}${ln.business_use ? "" : ` <span class="b b-serious">${ic("user")}Personal</span>`}</td><td class="right num">${money(ln.amount)}</td></tr>`).join("")}
       <tr class="sum"><td colspan="3" class="right">Subtotal</td><td class="right num">${money(rc.subtotal)}</td></tr>
-      ${rc.taxes.map((t) => `<tr class="sum"><td colspan="3" class="right">${esc(t.label)} <span class="tag">${esc(t.kind)}${t.recoverable ? ", recoverable (ITC)" : ", not recoverable"}</span></td><td class="right num">${money(t.amount)}</td></tr>`).join("")}
+      ${rc.taxes.map((t) => `<tr class="sum"><td colspan="3" class="right">${esc(t.label)} <span class="tag">${taxTag(t)}</span></td><td class="right num">${money(t.amount)}</td></tr>`).join("")}
       ${rc.tip ? `<tr class="sum"><td colspan="3" class="right">Tip</td><td class="right num">${money(rc.tip)}</td></tr>` : ""}
       <tr class="sum total"><td colspan="3" class="right">Total</td><td class="right num">${money(rc.total)}</td></tr>
     </tbody></table></div>`;
@@ -575,6 +772,7 @@ function receiptBlock(rc) {
 function tabCoa() {
   const r = S.run, ind = r.industry || {}, accts = r.coa;
   const used = accts.filter((a) => a.usage_count > 0).length, req = accts.filter((a) => a.required).length, ai = accts.filter((a) => a.origin === "ai_suggested").length;
+  const hist = r.history || {}, hc = hist.classifier || {}, histN = accts.filter((a) => a.origin === "historical").length;
   const approved = accts.length && accts.every((a) => a.status === "approved");
   const groups = TYPE_ORDER.map(([t, name]) => {
     const rows = accts.filter((a) => a.type === t && (S.showUnused || a.usage_count > 0 || a.required));
@@ -586,7 +784,7 @@ function tabCoa() {
         <td><span class="an">${esc(a.name)}</span>${a.required ? ` <span class="tag tag-line">Required</span>` : ""}<div class="sub">${esc(a.description || "")}</div></td>
         <td><span class="tag ${ocls}">${esc(olabel)}</span></td>
         <td class="ev">${a.evidence.map((e) => `<div>${esc(e)}</div>`).join("")}${a.examples.length ? `<div class="sub">e.g. ${a.examples.map(esc).join(", ")}</div>` : ""}</td>
-        <td class="right num">${a.usage_count ? `${money(a.usage_amount)}<div class="sub">${plural(a.usage_count, "line")}</div>` : `<span class="sub">No activity</span>`}</td>
+        <td class="right num">${a.usage_count ? `${money(a.usage_amount)}<div class="sub">${plural(a.usage_count, "line")}</div>` : `<span class="sub">No activity</span>`}${a.historical_amount !== null && a.historical_amount !== undefined && a.historical_amount !== "" ? `<div class="sub" title="Amount on the prior financial statements">Prior: ${money(a.historical_amount)}</div>` : ""}</td>
         <td>${a.status === "approved" ? st("good", "Approved") : st("info", "Proposed")}</td>
         <td class="right"><button class="btn btn-ghost btn-sm icon-btn" title="Rename account" aria-label="Rename ${esc(a.name)}" data-act="coa-rename" data-code="${esc(a.code)}">${ic("edit")}</button></td></tr>`;
     }).join("")}`;
@@ -600,17 +798,24 @@ function tabCoa() {
       <div class="panel-b ind"><div><div class="k">Industry, ${ind.source === "profile" ? "set in profile" : "inferred from the documents"}</div><div class="big">${esc(ind.label)}</div></div>
         ${indStatus}<div class="ev">${(ind.evidence || []).length ? `Evidence: ${(ind.evidence || []).map(esc).join(" · ")}` : ""}</div></div>
       <div class="stats"><span><b>${accts.length}</b> accounts</span><span><b>${req}</b> required</span><span><b>${used}</b> in use</span><span><b>${ai}</b> AI-suggested</span>
+        ${histN || hist.mapped ? `<span><b>${hist.mapped || 0}</b> prior-statement lines mapped</span>` : ""}
         <span class="spacer"></span><label class="check"><input type="checkbox" id="toggle-unused" data-act="toggle-unused" ${S.showUnused ? "checked" : ""}>Show template accounts with no activity</label></div>
     </section>
+    ${hc.rows ? `<section class="panel" style="margin-bottom:20px">${panelHead("Learned from your accounting history", `${plural(hc.rows, "ledger row")} from ${hc.period ? esc(drange(hc.period[0], hc.period[1])) : "the uploaded export"}, ${plural(hc.merchants, "supplier")}. Used as evidence when categorizing, never as a final word on its own.`)}
+      <div class="panel-b"><div class="kv"><span class="k">Most used accounts</span><span>${(hc.top_accounts || []).slice(0, 6).map((x) => `${esc(x.code)} ${esc(x.name)} (${x.rows})`).join(" · ")}</span>
+        <span class="k">Suppliers with a location</span><span class="num">${hc.merchants_with_location || 0}</span>
+        ${(hist.statements || []).length ? `<span class="k">Prior statements</span><span>${hist.statements.map((x) => esc(x.label)).join(" · ")}</span>` : ""}</div>
+        ${(hist.rejected_by_policy || []).length ? `<div class="note note-warn" style="margin-top:12px">${ic("alert")}<div><b>${plural(hist.rejected_by_policy.length, "past booking")} not learned because it breaks accounting policy</b>
+          <ul>${hist.rejected_by_policy.slice(0, 5).map((x) => `<li>${esc(x.date)} · ${esc(x.description)} → ${esc(x.account)}${x.reason ? ` (${esc(x.reason)})` : ""}</li>`).join("")}</ul></div></div>` : ""}</div></section>` : ""}
     <section class="panel"><div class="tbl-wrap" style="max-height:none"><table class="tbl coa"><thead><tr><th>Code</th><th>Account</th><th>Source</th><th>Why it exists</th><th class="right">Activity</th><th>Status</th><th></th></tr></thead><tbody>${groups}</tbody></table></div></section>`;
 }
 
 /* ---------- transactions */
 const TX_FILTERS = [
   ["all", "All", () => true], ["review", "Needs review", (t) => t.decision && t.decision.needs_review && t.status === "active"],
-  ["ai", "AI", (t) => t.decision && ["ai", "ai+rule", "receipt+ai"].includes(t.decision.method)], ["rule", "Rules", (t) => t.decision && t.decision.method === "rule"],
-  ["memory", "Memory or human", (t) => t.decision && ["memory", "human"].includes(t.decision.method)],
-  ["transfer", "Transfers", (t) => (t.decision && t.decision.method === "transfer-match") || t.status === "transfer_mirror"],
+  ["ai", "AI", (t) => t.decision && ["ai", "ai+rule", "ai+research", "receipt+ai"].includes(t.decision.method)], ["rule", "Rules", (t) => t.decision && t.decision.method === "rule"],
+  ["memory", "Memory, history or human", (t) => t.decision && ["memory", "history", "human"].includes(t.decision.method)],
+  ["transfer", "Transfers & payments", (t) => (t.decision && ["transfer-match", "ar-match"].includes(t.decision.method)) || t.status === "transfer_mirror"],
   ["receipt", "With receipt", (t) => !!t.receipt_id], ["excluded", "Excluded", (t) => t.status !== "active"],
 ];
 function tabTransactions() {
@@ -714,8 +919,11 @@ async function loadMemory() {
 /* ---------- financials */
 function tabFinancials() {
   const r = S.run, p = r.pnl, tb = r.trial_balance, per = periodOf(r);
-  const clearingNote = p.unrecognized_clearing.length ? `<div class="note note-warn" style="margin-bottom:16px">${ic("alert")}<div><b>Incomplete by design: ${money(p.unrecognized_clearing.reduce((a, c) => a + Number(c.amount), 0))} of sales not yet recognized</b> (${p.unrecognized_clearing.map((c) => `${esc(c.name)} ${money(c.amount)}`).join(" · ")}).
-    Processor payouts are net of fees, refunds and chargebacks and include sales tax, so they wait in clearing until the processor's sales report is uploaded. Booking them straight to sales would overstate revenue and understate fees and HST collected.</div></div>` : "";
+  const unrec = p.unrecognized_clearing.filter((c) => c.state !== "in_transit"), transit = p.unrecognized_clearing.filter((c) => c.state === "in_transit");
+  const clearingNote = (unrec.length ? `<div class="note note-warn" style="margin-bottom:12px">${ic("alert")}<div><b>Incomplete by design: ${money(unrec.reduce((a, c) => a + Number(c.amount), 0))} of processor payouts not yet recognized as sales</b> (${unrec.map((c) => `${esc(c.name)} ${money(c.amount)}`).join(" · ")}).
+    Payouts are net of fees, refunds and chargebacks and include sales tax, so they wait in clearing until the processor's sales report is uploaded. Booking them straight to sales would overstate revenue and understate fees and HST collected.</div></div>` : "")
+    + (transit.length ? `<div class="note note-info" style="margin-bottom:16px">${ic("info")}<div><b>In transit:</b> ${transit.map((c) => `${esc(c.name)} ${money(Math.abs(Number(c.amount)))}`).join(" · ")}. Sales are recognized from the payout report; the deposit lands after the period ends, so the processor owes this amount at month-end.</div></div>` : "");
+  const loc = r.by_location || {};
   const sec = (k, title) => p.sections[k].length ? `<tr class="sec"><td colspan="2">${title}</td></tr>${p.sections[k].map((x) => `<tr class="ln"><td>${acct(x.code)}</td><td class="amt">${fsAmt(x.amount)}</td></tr>`).join("")}<tr class="tot"><td>Total ${title.toLowerCase()}</td><td class="amt">${fsAmt(p.totals[k])}</td></tr>` : "";
   return `${pageHead("Financials", "Proposed and unaudited. Built only from the journal entries, then tied back to each statement's own closing balance.")}
   <section class="panel" style="margin-bottom:20px">${panelHead("Bank and card reconciliation", "General-ledger balance from the proposed entries against the closing balance printed on the statement.")}
@@ -729,7 +937,7 @@ function tabFinancials() {
     <section class="panel">${panelHead("Profit and loss", `${per ? esc(drange(per[0], per[1])) + " · " : ""}Proposed, unaudited`)}
       <div class="panel-b">${clearingNote}
         <table class="fs"><tbody>${sec("revenue", "Revenue")}${sec("cogs", "Cost of goods sold")}
-          <tr class="gp"><td>Gross profit${p.unrecognized_clearing.length ? ` <span class="sub" style="font-weight:400">(margin not meaningful until sales are recognized)</span>` : p.gross_margin_pct !== null ? ` <span class="sub" style="font-weight:400">(${p.gross_margin_pct}% margin)</span>` : ""}</td><td class="amt">${fsAmt(p.gross_profit)}</td></tr>
+          <tr class="gp"><td>Gross profit${unrec.length ? ` <span class="sub" style="font-weight:400">(margin not meaningful until sales are recognized)</span>` : p.gross_margin_pct !== null ? ` <span class="sub" style="font-weight:400">(${p.gross_margin_pct}% margin)</span>` : ""}</td><td class="amt">${fsAmt(p.gross_profit)}</td></tr>
           ${sec("expense", "Operating expenses")}${sec("other_income", "Other income")}
           <tr class="grand"><td>${Number(p.net_income) < 0 ? "Net loss" : "Net income"}</td><td class="amt">${fsAmt(p.net_income)}</td></tr></tbody></table></div>
     </section>
@@ -738,7 +946,21 @@ function tabFinancials() {
       ${tb.rows.map((x) => `<tr><td>${acct(x.code)}</td><td class="right num">${Number(x.debit) ? money(x.debit) : ""}</td><td class="right num">${Number(x.credit) ? money(x.credit) : ""}</td></tr>`).join("")}
       <tr class="dbl"><td>Total</td><td class="right num">${money(tb.total_debit)}</td><td class="right num">${money(tb.total_credit)}</td></tr></tbody></table></div>
     </section>
-  </div>`;
+  </div>
+  ${loc.locations && loc.locations.length ? locationPnl(loc, p) : ""}`;
+}
+function locationPnl(loc, p) {
+  const L = loc.locations, T = loc.totals;
+  const line = (name, k, cls = "") => `<tr class="${cls}"><td>${name}</td>${L.map((l) => `<td class="amt">${fsAmt(T[l][k])}</td>`).join("")}<td class="amt">${fsAmt(L.reduce((a, l) => a + Number(T[l][k]), 0))}</td></tr>`;
+  const sharedRows = loc.rows.filter((x) => Number(x.shared));
+  return `<section class="panel" style="margin-top:20px">${panelHead("Profit and loss by location", `Lines tagged to a location stay there. Shared costs are split by ${esc(loc.basis)} (${L.map((l) => `${esc(l)} ${loc.weights[l]}%`).join(", ")}). Locations add up to the company P&L to the cent.`,
+      Math.abs(Number(loc.net_total) - Number(p.net_income)) < 0.005 ? st("good", "Ties to company P&L") : st("critical", "Does not tie"))}
+    <div class="panel-b scroll-x"><table class="fs" style="min-width:520px"><thead><tr><th></th>${L.map((l) => `<th class="amt">${esc(l)}</th>`).join("")}<th class="amt">Company</th></tr></thead><tbody>
+      ${line("Revenue", "revenue")}${line("Cost of goods sold", "cogs")}${line("Operating expenses", "expense")}${line("Other income", "other_income")}${line("Net income", "net", "grand")}</tbody></table>
+      ${sharedRows.length ? `<details class="more" style="margin-top:14px"><summary>How ${plural(sharedRows.length, "shared account")} were allocated</summary>
+        <table class="tbl compact" style="margin-top:8px"><thead><tr><th>Account</th><th class="right">Shared</th>${L.map((l) => `<th class="right">${esc(l)}</th>`).join("")}</tr></thead><tbody>
+        ${sharedRows.map((x) => `<tr><td>${acct(x.code)}</td><td class="right num">${money(x.shared)}</td>${L.map((l) => `<td class="right num">${money(x.allocated[l])}</td>`).join("")}</tr>`).join("")}</tbody></table></details>` : ""}
+    </div></section>`;
 }
 
 /* ---------- audit & cost */
@@ -750,12 +972,18 @@ function tabAudit() {
   <div class="cols-2" style="margin-bottom:20px">
     <section class="panel">${panelHead("AI usage, this run")}
       <div class="panel-b"><div class="kv"><span class="k">Models</span><span>${models.map(esc).join(", ") || "None"}</span><span class="k">Prompt versions</span><span>${prompts.map(esc).join(", ") || "—"}</span>
-        <span class="k">AI calls</span><span class="num">${m.ai_calls} (${ai.filter((e) => e.stage === "extract").length} extraction, ${m.ai_classify_calls} categorization)</span>
+        <span class="k">AI calls</span><span class="num">${m.ai_calls} (${ai.filter((e) => e.stage === "extract").length} extraction, ${m.ai_classify_calls} categorization, ${ai.filter((e) => ["analysis", "ask"].includes(e.stage)).length} Sol${m.web_searches ? `, ${m.web_searches} web searches` : ""})</span>
         <span class="k">Tokens</span><span class="num">${m.tokens_in.toLocaleString()} in · ${m.tokens_out.toLocaleString()} out (incl. thinking) · ${ai.reduce((a, e) => a + e.cache_read, 0).toLocaleString()} cache reads</span>
         <span class="k">Cost</span><span class="num"><b>$${Number(m.ai_cost_usd).toFixed(4)}</b></span>
         <span class="k">Sent to AI</span><span class="num">${m.ai_items} of ${m.active_transactions} transactions (${(m.active_transactions ? (100 * m.ai_items) / m.active_transactions : 0).toFixed(1)}%)</span>
         <span class="k">Engine</span><span>${esc(r.engine)}</span></div></div></section>
     <section class="panel">${costProjection()}</section></div>
+  <section class="panel" style="margin-bottom:20px" id="eval-panel">${evalPanel()}</section>
+  ${(r.research || []).length ? `<section class="panel" style="margin-bottom:20px">${panelHead("Supplier research", "Unknown merchants looked up on the web. Only the merchant name and country were sent; findings are evidence for a reviewer, not a decision.")}
+    <div class="panel-t">${r.research.map((x) => `<div class="insight"><div class="tt"><span>${esc(x.merchant)}</span>${x.identified ? st("good", "Identified") : st("warning", "Not identified")}</div>
+      <div class="tx">${esc(x.summary)}</div><div class="sub" style="margin-top:4px">Sent: ${esc(x.sent)} · ${plural(x.searches || 0, "search", "searches")}${x.cached ? " · cached" : ""}</div>
+      ${(x.sources || []).length ? `<div class="refs">${x.sources.filter((u) => /^https?:\/\//i.test(u.url || "")).slice(0, 4).map((u) => `<a class="ref" href="${esc(u.url)}" target="_blank" rel="noopener noreferrer">${esc(String(u.title || u.url).slice(0, 48))}</a>`).join("")}</div>` : ""}
+      <div class="refs">${(x.txn_ids || []).map((t) => ref("txn", t)).join("")}</div></div>`).join("")}</div></section>` : ""}
   <section class="panel">${panelHead("Audit trail", "Who or what did what, in order.")}
     <div class="tbl-wrap panel-t"><table class="tbl" style="min-width:900px"><thead><tr><th>Time</th><th>Stage</th><th>Actor</th><th>Action</th><th>Model and prompt</th><th class="right">Tokens</th><th class="right">Cost</th><th class="right">Latency</th></tr></thead><tbody>
     ${ev.map((e) => `<tr><td class="num sub">${esc((e.ts || "").slice(11, 19))}</td><td><span class="tag">${esc(STAGE_LABEL[e.stage] || cap(e.stage))}</span></td><td class="small">${esc(e.actor)}</td>
@@ -764,6 +992,23 @@ function tabAudit() {
       <td class="right num small">${e.model ? `${e.tokens_in.toLocaleString()} / ${e.tokens_out.toLocaleString()}` : ""}</td>
       <td class="right num small">${e.model ? "$" + e.cost_usd.toFixed(4) : ""}</td><td class="right num small">${e.latency_ms ? (e.latency_ms / 1000).toFixed(1) + "s" : ""}</td></tr>`).join("")}
     </tbody></table></div></section>`;
+}
+
+function evalPanel() {
+  const ev = S.evalReport;
+  if (!ev) return `${panelHead("Acceptance evaluation", "Loading the labelled test sets…")}<div class="panel-b"><div class="empty">Running the evaluation (rules only, no AI cost)…</div></div>`;
+  if (ev.error) return `${panelHead("Acceptance evaluation")}<div class="panel-b"><div class="note note-warn">${ic("alert")}<div>${esc(ev.error)}</div></div></div>`;
+  const fmt = (v) => (v.op === "==" ? String(v.value) : `${v.value}%`), tgt = (v) => (v.op === "==" ? `= ${v.target}` : `≥ ${v.target}%`);
+  const ds = Object.entries(ev.datasets || {});
+  return `${panelHead("Acceptance evaluation", `The engine re-run on ${plural(ds.length, "hand-labelled test set")} (${ds.map(([, d]) => esc(d.name)).join(", ")}), scored against the project's acceptance targets. ${esc(cap(ev.mode))}; run <code>python3 eval/run_eval.py --ai</code> to score the AI path.`, ev.passed ? st("good", "All targets met") : st("critical", "Target missed"))}
+    <div class="panel-t"><table class="tbl compact"><thead><tr><th>Target</th><th class="right">Result</th><th class="right">Required</th><th>Status</th></tr></thead><tbody>
+    ${Object.values(ev.verdict).map((v) => `<tr><td>${esc(v.label)}</td><td class="right num">${fmt(v)}</td><td class="right num sub">${tgt(v)}</td><td>${v.pass ? st("good", "Pass") : st("critical", "Fail")}</td></tr>`).join("")}</tbody></table>
+    <p class="sub" style="padding:10px 20px 18px">${ds.map(([, d]) => `${esc(d.name)}: ${d.counts.correct} of ${d.counts.eligible} lines correct, ${d.counts.escalated} of ${d.counts.review_items} uncertain lines escalated`).join(" · ")}. These are small starter sets; accuracy on real client data must be measured on a larger labelled sample.</p></div>`;
+}
+async function loadEval() {
+  if (S.evalReport) return;
+  try { S.evalReport = await api("/api/eval"); } catch (e) { S.evalReport = { error: e.message }; }
+  const el = $("#eval-panel"); if (el) el.innerHTML = evalPanel();
 }
 
 function costProjection() {
@@ -905,7 +1150,7 @@ async function act(a, el) {
     case "use-samples":
       S.samples = el.dataset.names.split("|").filter(Boolean);
       if (!S.profile.business_name) { S.profile.business_name = "Northside Café Inc."; S.profile.owner_name = "Priya Shah"; renderHome(); }
-      renderFiles(); toast("Sample set added: chequing and Visa statements, two receipts and a supplier invoice"); break;
+      renderFiles(); toast(`Sample set added: ${plural(S.samples.length, "document")} for a two-location café`); break;
     case "run": startRun(); break;
     case "tab": if (S.run) go(el.dataset.tab); break;
     case "open-txn": openDrawer("txn", id); break;
@@ -929,6 +1174,24 @@ async function act(a, el) {
       break;
     }
     case "tx-filter": S.txFilter = el.dataset.k; renderTab(); break;
+    case "fact-group": S.factGroup = el.dataset.k; renderTab(); break;
+    case "chart-table": S.chartTable = !S.chartTable; renderTab(); break;
+    case "fact": {
+      S.factGroup = "all";
+      if (S.tab !== "analysis") go("analysis"); else renderTab();
+      flash(`fact-${id}`); break;
+    }
+    case "ask-suggest": askSol(el.dataset.q); break;
+    case "sol-regen": {
+      if (S.asking) break;
+      S.asking = true; renderTab();
+      try {
+        const res = await api(`/api/runs/${S.runId}/sol`, { method: "POST", body: {} });
+        const v = res.sol.validation || {};
+        toast(`Analysis rewritten ${res.sol.source === "ai" ? "by Claude" : "by rules"}: ${v.passed || 0} of ${v.checked || 0} statements passed the evidence check`);
+      } catch (e) { toast(e.message, true); }
+      S.asking = false; await refresh(); break;
+    }
     case "je-filter": S.jeFilter = el.dataset.k; renderTab(); break;
     case "toggle-unused": S.showUnused = el.checked; renderTab(); break;
     case "approve-je": case "approve-high": {
@@ -991,6 +1254,9 @@ document.addEventListener("input", (e) => {
     S.txSearch = e.target.value; const pos = e.target.selectionStart; renderTab();
     const s = $("#tx-search"); s.focus(); s.setSelectionRange(pos, pos);
   }
+});
+document.addEventListener("submit", (e) => {
+  if (e.target.id === "ask-form") { e.preventDefault(); askSol($("#ask-q").value); }
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.drawer) closeDrawer(); });
 

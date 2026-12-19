@@ -153,6 +153,8 @@ def check_receipt(r: Receipt, profile: dict) -> list[Check]:
     registered = bool(profile.get("gst_registered", True))
     for t in r.taxes:
         t.kind, t.recoverable = classify_tax(t.label, country, prov, registered)
+        if r.doc_kind == "sales_invoice":
+            t.recoverable = False  # tax on our own sales is collected for the government, not an input tax credit
 
     lines_sum = q(sum((ln.amount for ln in r.lines), ZERO))
     if r.lines and r.subtotal is not None:

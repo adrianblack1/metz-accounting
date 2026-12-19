@@ -1,0 +1,16 @@
+{
+ "mode": "rules-only",
+ "overall": {
+  "categorization_accuracy": 100.0,
+  "escalation_recall": 100.0,
+  "coa_alignment": 100.0,
+  "required_accounts": 100.0,
+  "financing_as_revenue": 0,
+  "balanced_outputs": 100.0,
+  "reconciled": 100.0,
+  "traceability": 100.0,
+  "unauthorized_posting": 0,
+  "tenant_isolation": 100.0
+ },
+ "generated_at": "2026-12-19T04:52:30Z"
+}

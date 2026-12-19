@@ -1,0 +1,361 @@
+{
+ "name": "Contractor - Ridgeline Renovations Ltd. (bank CSV, Oct 2026)",
+ "profile": {
+  "business_name": "Ridgeline Renovations Ltd.",
+  "industry": "auto",
+  "legal_structure": "corporation",
+  "country": "CA",
+  "province": "ON",
+  "gst_registered": true,
+  "owner_name": "Daniel Okafor",
+  "cap_threshold": 2500
+ },
+ "documents": [
+  "northern_cu_chequing_5530_2026-10.csv"
+ ],
+ "expected_industry": "contractor_trades",
+ "transactions": [
+  {
+   "description": "E-TRANSFER FROM PATEL RESIDENCE",
+   "amount": "8475.00",
+   "class": "revenue",
+   "expect_review": true
+  },
+  {
+   "description": "HOME DEPOT #7041 TORONTO",
+   "amount": "1284.37",
+   "class": "expense",
+   "expected": "5000"
+  },
+  {
+   "description": "SUNBELT RENTALS #322",
+   "amount": "612.50",
+   "class": "expense",
+   "expected": "5020"
+  },
+  {
+   "description": "PETRO-CANADA 04411",
+   "amount": "142.80",
+   "class": "expense",
+   "expected": "6140"
+  },
+  {
+   "description": "RONA #61204",
+   "amount": "455.12",
+   "class": "expense",
+   "expected": "5000"
+  },
+  {
+   "description": "WSIB PREMIUM",
+   "amount": "386.00",
+   "class": "expense",
+   "expected": "6155"
+  },
+  {
+   "description": "CRA GST/HST PAYMENT RT0001",
+   "amount": "2140.00",
+   "class": "tax",
+   "expected": "2210"
+  },
+  {
+   "description": "TELUS MOBILITY",
+   "amount": "168.25",
+   "class": "expense",
+   "expected": "6110"
+  },
+  {
+   "description": "INTUIT *QBOOKS ONLINE",
+   "amount": "85.00",
+   "class": "expense",
+   "expected": "6100"
+  },
+  {
+   "description": "MOBILE DEPOSIT",
+   "amount": "12600.00",
+   "class": "revenue",
+   "expect_review": true
+  },
+  {
+   "description": "ESSO 2231 MISSISSAUGA",
+   "amount": "96.40",
+   "class": "expense",
+   "expected": "6140"
+  },
+  {
+   "description": "E-TRANSFER TO K NGUYEN",
+   "amount": "1800.00",
+   "class": "expense",
+   "expect_review": true
+  },
+  {
+   "description": "CRA PAYROLL PD7A RP0001",
+   "amount": "1422.18",
+   "class": "tax",
+   "expected": "2300"
+  },
+  {
+   "description": "PAYWORKS PAYROLL",
+   "amount": "5610.44",
+   "class": "expense",
+   "expected": "6150"
+  },
+  {
+   "description": "RBC LOAN PAYMENT",
+   "amount": "980.00",
+   "class": "loan",
+   "expected": "2500"
+  },
+  {
+   "description": "TRANSFER FROM SAVINGS 8812",
+   "amount": "5000.00",
+   "class": "transfer",
+   "expected_name": "Savings ••8812 (statement not uploaded)"
+  },
+  {
+   "description": "HOME HARDWARE #1102",
+   "amount": "233.18",
+   "class": "expense",
+   "expected": "5000"
+  },
+  {
+   "description": "DEPOSIT SHAREHOLDER LOAN D OKAFOR",
+   "amount": "10000.00",
+   "class": "owner",
+   "expected": "2400"
+  },
+  {
+   "description": "INTERAC PURCHASE - TIM HORTONS #2231",
+   "amount": "23.45",
+   "class": "expense",
+   "expected": "6050"
+  },
+  {
+   "description": "KENT BUILDING SUPPLIES",
+   "amount": "1876.50",
+   "class": "expense",
+   "expected": "5000"
+  },
+  {
+   "description": "DEWALT SERVICE CENTRE",
+   "amount": "3150.00",
+   "class": "asset",
+   "expect_review": true
+  },
+  {
+   "description": "ROGERS BUSINESS",
+   "amount": "95.00",
+   "class": "expense",
+   "expected": "6110"
+  },
+  {
+   "description": "ZENSURANCE LIABILITY",
+   "amount": "210.00",
+   "class": "expense",
+   "expected": "6040"
+  },
+  {
+   "description": "MONTHLY ACCOUNT FEE",
+   "amount": "18.95",
+   "class": "expense",
+   "expected": "6010"
+  },
+  {
+   "description": "CIBC VISA PAYMENT 4410",
+   "amount": "2300.00",
+   "class": "card_payment",
+   "expected_name": "Credit Card ••4410 (statement not uploaded)"
+  },
+  {
+   "description": "E-TRANSFER FROM GREENWOOD PROPERTY MGMT",
+   "amount": "15820.00",
+   "class": "revenue",
+   "expect_review": true
+  },
+  {
+   "description": "LINE OF CREDIT ADVANCE",
+   "amount": "5000.00",
+   "class": "loan",
+   "expected": "2510"
+  },
+  {
+   "description": "ATM WITHDRAWAL 0921",
+   "amount": "300.00",
+   "class": "owner",
+   "expect_review": true
+  },
+  {
+   "description": "NSF SERVICE CHARGE",
+   "amount": "48.00",
+   "class": "expense",
+   "expected": "6010"
+  },
+  {
+   "description": "INTEREST PAID",
+   "amount": "1.84",
+   "class": "income",
+   "expected": "4900"
+  },
+  {
+   "description": "CITY OF TORONTO PERMIT",
+   "amount": "425.00",
+   "class": "expense",
+   "expected": "6170"
+  },
+  {
+   "description": "UNITED RENTALS",
+   "amount": "389.00",
+   "class": "expense",
+   "expected": "5020"
+  }
+ ],
+ "expected_accounts": [
+  {
+   "code": "1010",
+   "name": "Chequing ••5530"
+  },
+  {
+   "code": "1100",
+   "name": "Accounts Receivable"
+  },
+  {
+   "code": "1500",
+   "name": "Tools & Equipment"
+  },
+  {
+   "code": "1510",
+   "name": "Accumulated Depreciation"
+  },
+  {
+   "code": "1530",
+   "name": "Vehicles"
+  },
+  {
+   "code": "2000",
+   "name": "Accounts Payable"
+  },
+  {
+   "name": "Credit Card ••4410"
+  },
+  {
+   "name": "Savings ••8812"
+  },
+  {
+   "code": "2210",
+   "name": "GST/HST Payable"
+  },
+  {
+   "code": "2300",
+   "name": "Payroll Liabilities"
+  },
+  {
+   "code": "2400",
+   "name": "Due to Shareholder"
+  },
+  {
+   "code": "2500",
+   "name": "Loan Payable"
+  },
+  {
+   "code": "2510",
+   "name": "Line of Credit"
+  },
+  {
+   "code": "3000",
+   "name": "Share Capital"
+  },
+  {
+   "code": "3900",
+   "name": "Retained Earnings"
+  },
+  {
+   "code": "4000",
+   "name": "Contract Revenue"
+  },
+  {
+   "code": "5000",
+   "name": "Materials & Supplies"
+  },
+  {
+   "code": "5010",
+   "name": "Subcontractors"
+  },
+  {
+   "code": "5020",
+   "name": "Equipment Rental"
+  },
+  {
+   "code": "6000",
+   "name": "Advertising & Marketing"
+  },
+  {
+   "code": "6010",
+   "name": "Bank Service Charges"
+  },
+  {
+   "code": "6030",
+   "name": "Interest Expense"
+  },
+  {
+   "code": "6040",
+   "name": "Insurance"
+  },
+  {
+   "code": "6050",
+   "name": "Meals & Entertainment"
+  },
+  {
+   "code": "6070",
+   "name": "Professional Fees"
+  },
+  {
+   "code": "6100",
+   "name": "Software & Subscriptions"
+  },
+  {
+   "code": "6110",
+   "name": "Telephone & Internet"
+  },
+  {
+   "code": "6140",
+   "name": "Vehicle & Fuel"
+  },
+  {
+   "code": "6150",
+   "name": "Wages & Salaries"
+  },
+  {
+   "code": "6155",
+   "name": "Employer Payroll Costs"
+  },
+  {
+   "code": "6170",
+   "name": "Licences, Permits & Dues"
+  },
+  {
+   "code": "6180",
+   "name": "Small Tools & Equipment"
+  },
+  {
+   "code": "6210",
+   "name": "Uniforms & Workwear"
+  },
+  {
+   "code": "6900",
+   "name": "Depreciation Expense"
+  }
+ ],
+ "required_accounts": [
+  {
+   "statement": "bank:5530"
+  },
+  {
+   "name": "Savings ••8812"
+  },
+  {
+   "name": "Credit Card ••4410"
+  },
+  {
+   "code": "2510"
+  }
+ ]
+}

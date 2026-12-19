@@ -1,0 +1,55 @@
+{
+ "document_type": "invoice",
+ "legibility": "clear",
+ "issuer": "Northside Caf\u00e9 Inc.",
+ "statement": null,
+ "transactions": [],
+ "receipt": {
+  "merchant_name": "Northside Caf\u00e9 Inc.",
+  "merchant_address": "418 Ossington Ave, Toronto ON M6J 3A1",
+  "supplier_tax_id": "74512 9087 RT0001",
+  "date": "2026-11-18",
+  "invoice_number": "INV-2026-118",
+  "currency": "CAD",
+  "line_items": [
+   {
+    "description": "Catering - staff breakfast (40)",
+    "quantity": "1",
+    "amount": "1240.00",
+    "tax_code": "H",
+    "taxable": true
+   },
+   {
+    "description": "Coffee service - 3 urns",
+    "quantity": "1",
+    "amount": "285.00",
+    "tax_code": "H",
+    "taxable": true
+   },
+   {
+    "description": "Delivery & setup",
+    "quantity": "1",
+    "amount": "75.00",
+    "tax_code": "H",
+    "taxable": true
+   }
+  ],
+  "subtotal": "1600.00",
+  "taxes": [
+   {
+    "label": "HST 13%",
+    "rate": "13",
+    "amount": "208.00"
+   }
+  ],
+  "tip": null,
+  "total": "1808.00",
+  "payment_method": "Terms: Net 30",
+  "card_last4": null,
+  "bill_to": "Lakeview Dental Group",
+  "due_date": "2026-12-18"
+ },
+ "payouts": [],
+ "financial_statement": null,
+ "notes": []
+}

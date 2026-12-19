@@ -73,7 +73,11 @@
   "tip": null,
   "total": "344.92",
   "payment_method": "VISA \u2022\u20223307",
-  "card_last4": "3307"
+  "card_last4": "3307",
+  "bill_to": null,
+  "due_date": null
  },
+ "payouts": [],
+ "financial_statement": null,
  "notes": []
 }

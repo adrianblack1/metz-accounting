@@ -244,7 +244,9 @@ class AIPathTests(unittest.TestCase):
         cls.calls = list(cls.sdk.CALLS)
 
     def test_requests_use_structured_outputs_and_refusal_fallbacks(self):
-        self.assertEqual(len(self.calls), 6)  # 5 extractions + 1 categorization batch
+        self.assertEqual(len(self.calls), 7)  # 5 extractions + 1 categorization batch + 1 Sol analysis
+        sol_calls = [c for c in self.calls if "headline" in c["output_config"]["format"]["schema"]["properties"]]
+        self.assertEqual(len(sol_calls), 1)
         for c in self.calls:
             self.assertTrue(c["beta"])
             self.assertEqual(c["model"], "claude-opus-5-5")
@@ -430,6 +432,276 @@ class PublicDeploymentTests(unittest.TestCase):
         self.assertEqual(lim.check("5.6.7.8", now=20), 0)  # other visitors are unaffected
         self.assertEqual(lim.check("1.2.3.4", now=3601), 0)  # the window slides
         self.assertEqual(RateLimiter(0).check("anyone"), 0)  # 0 = no limit
+
+
+# ---------------------------------------------------------------------------------------------------
+ALL_SAMPLES = sorted(p.name for p in SAMPLES.iterdir()
+                     if p.is_file() and p.name != "lakeshore_chequing_4821_2026-11.csv")  # the CSV duplicates the PDF
+
+
+def money_of(run: Run, code: str) -> Decimal:
+    """Debit-positive balance of an account across all proposed entries."""
+    return sum((ln.debit - ln.credit for je in run.entries for ln in je.lines if ln.account_code == code), Decimal(0))
+
+
+class FullSampleTests(unittest.TestCase):
+    """All ten sample documents (rules only): processor report, prior statements, ledger history, sales invoice."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = run_docs(samples(*ALL_SAMPLES))
+
+    def test_every_new_document_kind_is_recognized(self):
+        kinds = {d.filename: d.kind for d in self.r.documents}
+        self.assertEqual(kinds["square_payouts_2026-11.csv"], "processor_report")
+        self.assertEqual(kinds["northside_balance_sheet_2026-10-31.csv"], "financial_statement")
+        self.assertEqual(kinds["northside_income_statement_FY2025.csv"], "financial_statement")
+        self.assertEqual(kinds["northside_general_ledger_2026-01_to_10.csv"], "gl_export")
+        self.assertEqual(kinds["invoice_INV-2026-118_lakeview_dental.png"], "sales_invoice")
+        self.assertEqual(self.r.status, "done", self.r.error)
+
+    def test_balanced_reconciled_and_traceable(self):
+        self.assertTrue(all(je.balanced for je in self.r.entries))
+        self.assertTrue(self.r.tb["balanced"])
+        self.assertTrue(all(x["reconciled"] for x in self.r.recon))
+        for je in self.r.entries:  # every entry points back to a source row, receipt, payout or statement
+            self.assertTrue(je.source_txn_ids or je.source_receipt_id or je.source_payout_id or je.kind == "opening_balance", je.id)
+
+    def test_payout_report_settles_clearing_and_flags_what_it_cannot(self):
+        self.assertTrue(all(c.status == "pass" for p in self.r.payouts for c in p.checks if c.name == "Payout arithmetic"))
+        matched = [p for p in self.r.payouts if p.matched_txn_id]
+        self.assertGreaterEqual(len({p.payout_id for p in matched}), 9)
+        states = {c["name"]: c.get("state") for c in self.r.pnl["unrecognized_clearing"]}
+        self.assertEqual(states.get("Square Clearing"), "in_transit")    # Nov 30 payout lands in December
+        self.assertEqual(states.get("Uber Eats Clearing"), "unrecognized")  # no Uber Eats report uploaded
+        self.assertEqual(money_of(self.r, "2350"), Decimal("-1280.00"))  # card tips are owed to staff, not revenue
+
+    def test_prior_balance_sheet_becomes_the_opening_entry(self):
+        opening = [je for je in self.r.entries if je.kind == "opening_balance"]
+        self.assertEqual(len(opening), 1)
+        self.assertNotIn(self.r.chart.roles.get("obe", "3950"), {ln.account_code for ln in opening[0].lines})
+        self.assertTrue(next(i for i in self.r.readiness["items"] if "Opening" in i["label"])["ok"])
+
+    def test_blended_loan_payment_is_split_into_interest_and_principal(self):
+        self.assertEqual(money_of(self.r, "6030"), Decimal("314.40"))  # 52,400 x 7.20% / 12
+
+    def test_sales_invoice_is_a_receivable_not_a_supplier_bill(self):
+        self.assertEqual(money_of(self.r, "1100"), Decimal("1808.00"))
+        je = next(j for j in self.r.entries if j.kind == "sales_invoice")
+        self.assertTrue(je.balanced)
+        self.assertEqual(sum(ln.credit for ln in je.lines if ln.account_code == "4500"), Decimal("1600.00"))
+        self.assertEqual(sum(ln.credit for ln in je.lines if ln.account_code == self.r.chart.roles["sales_tax"]), Decimal("208.00"))
+
+    def test_location_pnl_adds_up_to_the_company(self):
+        loc = self.r.by_location
+        self.assertEqual(set(loc["locations"]), {"Ossington", "Queen West"})
+        self.assertEqual(Decimal(str(loc["net_total"])), Decimal(str(self.r.pnl["net_income"])))
+        nets = [loc["totals"][x]["net"] for x in loc["locations"]]
+        self.assertNotEqual(nets[0], nets[1])  # learned from the ledger history, not an equal split of everything
+
+    def test_history_is_learned_but_policy_breaking_bookings_are_not(self):
+        h = self.r.history
+        self.assertGreater(h["classifier"]["rows"], 100)
+        rejected = h["rejected_by_policy"]
+        self.assertEqual(len(rejected), 2)
+        self.assertTrue(all("SQUARE" in r["description"].upper() for r in rejected))  # deposits once booked to sales
+        e_transfer = by_desc(self.r, "MORALES").decision
+        self.assertTrue(e_transfer.needs_review)  # history alone never auto-decides a person-to-person transfer
+
+    def test_sol_facts_and_rules_narrative_are_fully_supported(self):
+        facts = {f["id"]: f for f in self.r.analytics["facts"]}
+        for fid in ("pnl.revenue", "pnl.net_income", "cash.closing", "close.score", "trend.revenue_vs_py"):
+            self.assertIn(fid, facts)
+        self.assertEqual(facts["pnl.revenue"]["status"], "incomplete")  # Uber Eats payouts not recognized
+        sol = self.r.sol
+        self.assertEqual(sol["source"], "rules")
+        self.assertEqual(sol["validation"]["passed"], sol["validation"]["checked"])
+        self.assertFalse(sol["validation"]["rejected"])
+        for item in sol["narrative"]["sections"] + sol["narrative"]["recommendations"]:
+            self.assertTrue(item["fact_ids"])
+
+    def test_ask_without_ai_answers_from_verified_facts_only(self):
+        from metz.sol import ask
+        a = ask(self.r, offline_llm(), "How much did card processing fees cost?")
+        self.assertEqual(a["source"], "rules")
+        self.assertIn("cost.fee_rate", a["fact_ids"])
+        none = ask(self.r, offline_llm(), "xyzzy plugh?")
+        self.assertTrue(none["cannot_answer"])
+
+
+class SolValidatorTests(unittest.TestCase):
+    FACTS = [{"id": "pnl.revenue", "group": "performance", "label": "Revenue", "value": 21196.12, "unit": "cad",
+              "display": "$21,196.12", "basis": "Sum of revenue accounts", "refs": [], "status": "verified", "caveat": ""},
+             {"id": "pnl.gross_margin", "group": "performance", "label": "Gross margin", "value": 68.6, "unit": "pct",
+              "display": "68.6%", "basis": "Gross profit ÷ revenue", "refs": [], "status": "verified", "caveat": ""}]
+
+    def narrative(self, **over):
+        base = {"headline": "", "summary": "", "sections": [], "recommendations": [], "risks": [],
+                "statement_explanations": [], "limitations": [], "questions_for_owner": []}
+        return {**base, **over}
+
+    def test_supported_and_rounded_numbers_pass(self):
+        from metz.sol import validate
+        clean, rep = validate(self.narrative(sections=[{"key": "performance", "fact_ids": ["pnl.revenue", "pnl.gross_margin"],
+                                                       "body": "Revenue was about $21,196 at a 69% gross margin."}]), self.FACTS)
+        self.assertEqual(len(clean["sections"]), 1)
+        self.assertFalse(rep["rejected"])
+
+    def test_invented_or_uncited_numbers_are_removed(self):
+        from metz.sol import validate
+        clean, rep = validate(self.narrative(
+            sections=[{"key": "performance", "fact_ids": ["pnl.revenue"], "body": "Revenue was $25,000."},
+                      {"key": "trends", "fact_ids": [], "body": "Sales are growing."},
+                      {"key": "costs_margins", "fact_ids": ["pnl.revenue"], "body": "Gross margin was 68.6%."}],
+            headline="Revenue doubled to $42,392"), self.FACTS)
+        self.assertEqual(clean["sections"], [])  # wrong number; no citation; number from an uncited fact
+        self.assertEqual(clean["headline"], "")
+        reasons = " ".join(r["reason"] for r in rep["rejected"])
+        self.assertIn("cites no fact", reasons)
+        self.assertIn("25,000", reasons)
+
+
+class EvaluationTests(unittest.TestCase):
+    def test_acceptance_targets_are_met_on_the_labelled_sets(self):
+        from metz.evaluation import evaluate
+        rep = evaluate(None)
+        failed = {k: v["value"] for k, v in rep["verdict"].items() if not v["pass"]}
+        self.assertFalse(failed, failed)
+        self.assertGreaterEqual(len(rep["datasets"]), 3)
+        self.assertEqual(rep["isolation"]["passed"], rep["isolation"]["total"])
+
+
+class SolAndResearchAITests(unittest.TestCase):
+    """Sol, Ask Sol, statement mapping and supplier research through the fake SDK."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(ROOT / "tests" / "fake_sdk"))
+        import anthropic  # the fake
+        cls.sdk = anthropic
+        os.environ["ANTHROPIC_API_KEY"] = "test-key-not-real"
+        try:
+            cls.llm = ClaudeClient()
+        finally:
+            del os.environ["ANTHROPIC_API_KEY"]
+        cls.r = run_docs(samples("lakeshore_chequing_4821_2026-11.csv", "northside_income_statement_FY2025.csv"), llm=cls.llm)
+
+    def test_ai_narrative_is_kept_only_where_code_can_verify_it(self):
+        sol = self.r.sol
+        self.assertEqual(sol["source"], "ai")
+        titles = [r["title"] for r in sol["narrative"]["recommendations"]]
+        self.assertIn("Clear the review queue", titles)
+        self.assertNotIn("Cut costs by $4,000", titles)  # invented figure removed
+        self.assertNotIn("trends", [s["key"] for s in sol["narrative"]["sections"]])  # uncited section removed
+        self.assertEqual(len(sol["validation"]["rejected"]), 2)
+        self.assertTrue(any(e.stage == "analysis" and e.prompt_version == "sol.v1" for e in self.r.audit))
+
+    def test_ask_sol_answers_withholds_and_admits_limits(self):
+        from metz.sol import ask
+        ok = ask(self.r, self.llm, "What was revenue?")
+        self.assertTrue(ok["validated"])
+        self.assertEqual(ok["fact_ids"], ["pnl.revenue"])
+        made_up = ask(self.r, self.llm, "Invent a forecast for next month")
+        self.assertFalse(made_up["validated"])
+        self.assertNotIn("123,456", made_up["answer"])  # the unsupported figure is never shown
+        cannot = ask(self.r, self.llm, "What will the weather be?")
+        self.assertTrue(cannot["cannot_answer"])
+
+    def test_supplier_research_sends_only_the_name_and_is_reclassified(self):
+        from metz import research
+        research._cache.clear()
+        before = len(self.sdk.CALLS)
+        run = run_docs([csv_doc(["2026-11-03,OPENING,,,5000.00", "2026-11-05,KITCHENPRO RENTALS 4471,412.50,,4587.50",
+                                 "2026-11-07,ZZQ HOLDINGS 9921,250.00,,4337.50"])], llm=self.llm)
+        tool_calls = [c for c in self.sdk.CALLS[before:] if c.get("tools")]
+        self.assertEqual({c["tools"][0]["type"] for c in tool_calls}, {"web_search_20260318"})
+        sent = " ".join(str(c["messages"][0]["content"]) for c in tool_calls)
+        for private in ("412.50", "250.00", "Northside", "2026-11"):
+            self.assertNotIn(private, sent)
+        found = {r["merchant"].split()[0].upper(): r for r in run.research}
+        self.assertTrue(found["KITCHENPRO"]["identified"])
+        self.assertEqual(found["KITCHENPRO"]["searches"], 1)  # counted across the pause_turn round trip
+        self.assertTrue(found["KITCHENPRO"]["sources"])
+        self.assertFalse(found["ZZQ"]["identified"])
+        self.assertEqual(by_desc(run, "KITCHENPRO").decision.method, "ai+research")
+        self.assertNotEqual(by_desc(run, "ZZQ").decision.method, "ai+research")
+        self.assertTrue(by_desc(run, "KITCHENPRO").decision.needs_review)  # research is evidence, not a decision
+        ev = [e for e in run.audit if e.prompt_version == "research.v1"]
+        self.assertTrue(ev and all(e.cost_usd >= 0.01 for e in ev if "searches=1" in e.detail))
+
+    def test_ai_statement_mapping_is_type_checked_in_code(self):
+        from metz.history import _ai_map
+        out = _ai_map(self.llm, self.r, self.r.chart,
+                      {"a": ("Office rent", "expense"), "b": ("Rent", "asset"), "c": ("Qwerty reserve", "liability")})
+        self.assertEqual(self.r.chart.type_of(out["a"][0]), "expense")
+        self.assertLessEqual(out["a"][1], 0.9)  # AI confidence is capped
+        self.assertNotIn("b", out)  # an expense account offered for an asset line is refused
+        self.assertNotIn("c", out)  # "NEW": becomes the client's own account
+
+
+class ServerEndpointTests(unittest.TestCase):
+    """The HTTP API end to end (rules only): run, Ask Sol, regenerate, evaluation, tenant isolation."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib
+        import threading
+        from http.server import ThreadingHTTPServer
+        os.environ["METZ_DISABLE_AI"] = "1"
+        try:
+            cls.server_mod = importlib.import_module("server")
+        finally:
+            del os.environ["METZ_DISABLE_AI"]
+        cls.server_mod.MEMORY = MemoryStore(Path(tempfile.mkdtemp()) / "memory.json")  # keep the real data/ untouched
+        handler = type("QuietHandler", (cls.server_mod.Handler,), {"log_message": lambda *a, **k: None})
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+
+    def call(self, path, body=None, tenant="t-servertest-0001"):
+        import json
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request(self.base + path, data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "X-Tenant-Id": tenant},
+                                     method="GET" if body is None else "POST")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, json.loads(e.read() or b"{}")
+
+    def test_run_ask_regenerate_eval_and_isolation(self):
+        import time
+        code, res = self.call("/api/runs", {"samples": ["lakeshore_chequing_4821_2026-11.csv", "square_payouts_2026-11.csv"],
+                                            "profile": PROFILE})
+        self.assertEqual(code, 202, res)
+        rid = res["run_id"]
+        for _ in range(200):
+            code, run = self.call(f"/api/runs/{rid}")
+            if run.get("status") in {"done", "error"}:
+                break
+            time.sleep(0.05)
+        self.assertEqual(run["status"], "done", run.get("error"))
+        self.assertTrue(run["sol"]["narrative"]["headline"])
+        code, a = self.call(f"/api/runs/{rid}/ask", {"question": "What was revenue?"})
+        self.assertEqual(code, 200)
+        self.assertIn("pnl.revenue", a["answer"]["fact_ids"])
+        self.assertEqual(self.call(f"/api/runs/{rid}/ask", {"question": "?"})[0], 400)
+        code, s = self.call(f"/api/runs/{rid}/sol", {})
+        self.assertEqual((code, s["sol"]["source"]), (200, "rules"))
+        self.assertEqual(len(self.call(f"/api/runs/{rid}")[1]["questions"]), 1)
+        self.assertEqual(self.call(f"/api/runs/{rid}", tenant="t-someone-else-0002")[0], 404)
+        self.assertEqual(self.call(f"/api/runs/{rid}/ask", {"question": "What was revenue?"}, tenant="t-someone-else-0002")[0], 404)
+        code, ev = self.call("/api/eval")
+        self.assertEqual(code, 200)
+        self.assertTrue(ev["passed"])
 
 
 if __name__ == "__main__":

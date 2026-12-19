@@ -42,7 +42,8 @@ from metz import ENGINE_VERSION  # noqa: E402
 from metz.coa import INDUSTRIES  # noqa: E402
 from metz.llm import ClaudeClient  # noqa: E402
 from metz.models import to_jsonable  # noqa: E402
-from metz.pipeline import add_document, approve_coa, approve_entries, human_decision, process  # noqa: E402
+from metz.pipeline import add_document, approve_coa, approve_entries, human_decision, process, regenerate_sol  # noqa: E402
+from metz.sol import ask as ask_sol  # noqa: E402
 from metz.store import MemoryStore, RateLimiter, Run, RunStore  # noqa: E402
 
 def _env_int(name: str, default: int) -> int:
@@ -63,6 +64,9 @@ MAX_FILE = min(15 * MB, MAX_UPLOAD)
 MAX_BODY = MAX_UPLOAD * 4 // 3 + MB  # files arrive base64-encoded in JSON
 MAX_CONCURRENT = max(1, _env_int("METZ_MAX_CONCURRENT_RUNS", 3))
 RUN_LIMIT = RateLimiter(_env_int("METZ_RUNS_PER_HOUR", 0))  # new analyses per visitor per hour; 0 = no limit
+ASK_LIMIT = RateLimiter(_env_int("METZ_QUESTIONS_PER_HOUR", 0))  # Ask-Sol questions / Sol regenerations per visitor
+EVAL_CACHE: dict = {}
+EVAL_LOCK = threading.Lock()
 STATIC = ROOT / "static"
 SAMPLES = ROOT / "samples"
 CTYPES = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
@@ -103,6 +107,9 @@ def clean_profile(p: dict) -> dict:
         "gst_registered": bool(p.get("gst_registered", True)) if country == "CA" else False,
         "owner_name": s("owner_name", 60),
         "cap_threshold": cap,
+        "locations": ", ".join(x.strip()[:30] for x in s("locations", 200).split(",") if x.strip())[:200],
+        "allocation": "equal" if p.get("allocation") == "equal" else "sales",
+        "supplier_research": p.get("supplier_research", True) is not False,
     }
 
 
@@ -195,7 +202,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"ai": LLM.describe(), "access_required": bool(ACCESS_CODE), "samples": sample_files(),
                                     "industries": INDUSTRIES, "engine": ENGINE_VERSION,
                                     "limits": {"max_files": MAX_FILES, "max_file_mb": MAX_FILE // MB,
-                                               "max_upload_mb": MAX_UPLOAD // MB}})
+                                               "max_upload_mb": MAX_UPLOAD // MB,
+                                               "questions_per_hour": ASK_LIMIT.limit}})
         if path == "/api/health":
             return self._json(200, {"ok": True, "engine": ENGINE_VERSION, "ai_enabled": LLM.enabled})
         tenant = self._guard()
@@ -207,6 +215,8 @@ class Handler(BaseHTTPRequestHandler):
                                     for r in RUNS.list(tenant)])
         if path == "/api/memory":
             return self._json(200, MEMORY.list(tenant))
+        if path == "/api/eval":
+            return self._json(200, _eval_report())
         m = RUN_PATH.match(path)
         if not m:
             return self._err(404, "Not found")
@@ -279,6 +289,22 @@ class Handler(BaseHTTPRequestHandler):
                 codes = body.get("codes")
                 n = approve_coa(run, None if codes is None else [str(c) for c in codes], user, body.get("rename"))
                 return self._json(200, {"changed": n, "version": run.version})
+            if sub in {"ask", "sol"}:
+                wait = ASK_LIMIT.check(self._visitor())
+                if wait:
+                    return self._err(429, f"Question limit reached ({ASK_LIMIT.limit} per hour) - try again in about "
+                                          f"{max(1, int(wait // 60))} minute(s)")
+                if sub == "sol":
+                    regenerate_sol(run, LLM)
+                    return self._json(200, {"sol": to_jsonable(run.sol), "version": run.version})
+                question = str(body.get("question") or "").strip()
+                if len(question) < 3:
+                    return self._err(400, "Ask a question about these books")
+                with run.lock:
+                    answer = ask_sol(run, LLM, question)
+                    run.questions = (run.questions + [answer])[-20:]
+                    run.version += 1
+                return self._json(200, {"answer": to_jsonable(answer), "version": run.version})
             return self._err(404, "Not found")
         except ValueError as e:
             return self._err(400, str(e))
@@ -321,6 +347,18 @@ class Handler(BaseHTTPRequestHandler):
         RUNS.add(run)
         threading.Thread(target=process, args=(run, LLM, MEMORY), daemon=True).start()
         return self._json(202, {"run_id": run.id})
+
+
+def _eval_report() -> dict:
+    """The rules-only acceptance evaluation (deterministic, free); computed once per server start."""
+    with EVAL_LOCK:
+        if not EVAL_CACHE:
+            from metz.evaluation import evaluate  # noqa: PLC0415
+            rep = evaluate(None)
+            EVAL_CACHE.update({k: v for k, v in rep.items() if k != "datasets"})
+            EVAL_CACHE["datasets"] = {k: {kk: vv for kk, vv in v.items() if kk not in {"errors"}} | {"errors": v["errors"][:10]}
+                                      for k, v in rep["datasets"].items()}
+        return EVAL_CACHE
 
 
 def main() -> None:

@@ -1,0 +1,482 @@
+{
+ "name": "Café - Northside Café Inc. (full sample set, Nov 2026)",
+ "profile": {
+  "business_name": "Northside Café Inc.",
+  "industry": "auto",
+  "legal_structure": "corporation",
+  "country": "CA",
+  "province": "ON",
+  "gst_registered": true,
+  "owner_name": "Priya Shah",
+  "cap_threshold": 2500
+ },
+ "sample_documents": [
+  "lakeshore_chequing_4821_2026-11.pdf",
+  "lakeshore_visa_3307_2026-11.pdf",
+  "receipt_harbourview_2026-11-08.png",
+  "invoice_northgate_NFS-55812.png",
+  "receipt_gilded_fork_2026-11-20.jpg",
+  "square_payouts_2026-11.csv",
+  "northside_balance_sheet_2026-10-31.csv",
+  "northside_income_statement_FY2025.csv",
+  "northside_general_ledger_2026-01_to_10.csv",
+  "invoice_INV-2026-118_lakeview_dental.png"
+ ],
+ "expected_industry": "cafe_restaurant",
+ "transactions": [
+  {
+   "description": "SQUARE CANADA DEPOSIT",
+   "class": "processor_settlement",
+   "prefix": true,
+   "expected_name": "Square Clearing"
+  },
+  {
+   "description": "PAD SYSCO TORONTO INV 88213",
+   "class": "expense",
+   "prefix": false,
+   "amount": "1246.30",
+   "expected": "5000"
+  },
+  {
+   "description": "KINGSWAY PROPERTIES RENT NOV",
+   "class": "expense",
+   "prefix": false,
+   "amount": "4200.00",
+   "expected": "6080"
+  },
+  {
+   "description": "TORONTO HYDRO PAD",
+   "class": "expense",
+   "prefix": false,
+   "amount": "386.42",
+   "expected": "6130"
+  },
+  {
+   "description": "E-TRANSFER FROM PRIYA SHAH",
+   "class": "owner",
+   "prefix": false,
+   "amount": "5000.00",
+   "expected": "2400"
+  },
+  {
+   "description": "UBER EATS CANADA PAYOUT",
+   "class": "processor_settlement",
+   "prefix": true,
+   "expected_name": "Uber Eats Clearing"
+  },
+  {
+   "description": "ROGERS BUSINESS INTERNET",
+   "class": "expense",
+   "prefix": false,
+   "amount": "129.95",
+   "expected": "6110"
+  },
+  {
+   "description": "ENBRIDGE GAS PAD",
+   "class": "expense",
+   "prefix": false,
+   "amount": "214.67",
+   "expected": "6130"
+  },
+  {
+   "description": "WAGEPOINT PAYROLL",
+   "class": "expense",
+   "prefix": true,
+   "expected": "6150"
+  },
+  {
+   "description": "PAD SYSCO TORONTO INV 88402",
+   "class": "expense",
+   "prefix": false,
+   "amount": "1318.76",
+   "expected": "5000"
+  },
+  {
+   "description": "BDC LOAN PAYMENT",
+   "class": "loan",
+   "prefix": false,
+   "amount": "1250.00",
+   "expected": "2500"
+  },
+  {
+   "description": "ONLINE TRANSFER TO SAVINGS 7710",
+   "class": "transfer",
+   "prefix": false,
+   "amount": "2000.00",
+   "expected_name": "Savings ••7710 (statement not uploaded)"
+  },
+  {
+   "description": "BREWTECH EQUIPMENT LTD",
+   "class": "asset",
+   "prefix": false,
+   "amount": "3451.50",
+   "expected": "1500"
+  },
+  {
+   "description": "PAD NORTHGATE FOODSERVICE",
+   "class": "expense",
+   "prefix": false,
+   "amount": "675.19",
+   "expected": "5000"
+  },
+  {
+   "description": "BRANCH DEPOSIT CASH",
+   "class": "revenue",
+   "prefix": false,
+   "amount": "1340.00",
+   "expected": "4000"
+  },
+  {
+   "description": "CRA GST/HST PAYMENT RT0001",
+   "class": "tax",
+   "prefix": false,
+   "amount": "3912.00",
+   "expected": "2210"
+  },
+  {
+   "description": "ULINE CANADA",
+   "class": "expense",
+   "prefix": false,
+   "amount": "412.80",
+   "expected": "5020"
+  },
+  {
+   "description": "ATM WITHDRAWAL 0034",
+   "class": "transfer",
+   "prefix": false,
+   "amount": "200.00",
+   "expect_review": true
+  },
+  {
+   "description": "E-TRANSFER TO J MORALES",
+   "class": "expense",
+   "prefix": false,
+   "amount": "650.00",
+   "expect_review": true
+  },
+  {
+   "description": "CRA PAYROLL PD7A",
+   "class": "tax",
+   "prefix": false,
+   "amount": "2184.33",
+   "expected": "2300"
+  },
+  {
+   "description": "ZENITH BUSINESS INSURANCE",
+   "class": "expense",
+   "prefix": false,
+   "amount": "312.40",
+   "expected": "6040"
+  },
+  {
+   "description": "LAKESHORE VISA PAYMENT 3307",
+   "class": "card_payment",
+   "prefix": false,
+   "amount": "1842.16",
+   "expected_name": "Lakeshore Bank Visa Business ••3307"
+  },
+  {
+   "description": "STAPLES #142",
+   "class": "expense",
+   "prefix": false,
+   "amount": "64.37",
+   "expected": "6060"
+  },
+  {
+   "description": "EMBER COFFEE ROASTERS",
+   "class": "expense",
+   "prefix": false,
+   "amount": "842.00",
+   "expected": "5010"
+  },
+  {
+   "description": "MAPLE DAIRY CO PAD",
+   "class": "expense",
+   "prefix": false,
+   "amount": "534.18",
+   "expected": "5000"
+  },
+  {
+   "description": "MONTHLY PLAN FEE",
+   "class": "expense",
+   "prefix": false,
+   "amount": "25.00",
+   "expected": "6010"
+  },
+  {
+   "description": "INTEREST PAID",
+   "class": "income",
+   "prefix": false,
+   "amount": "3.12",
+   "expected": "4900"
+  },
+  {
+   "description": "GOOGLE *ADS",
+   "class": "expense",
+   "prefix": false,
+   "amount": "150.00",
+   "expected": "6000"
+  },
+  {
+   "description": "ADOBE *CREATIVE CLOUD",
+   "class": "expense",
+   "prefix": false,
+   "amount": "28.24",
+   "expected": "6100"
+  },
+  {
+   "description": "SHELL C02143 TORONTO ON",
+   "class": "expense",
+   "prefix": false,
+   "amount": "68.40",
+   "expected": "6140"
+  },
+  {
+   "description": "HARBOURVIEW WHOLESALE #212 TORONTO ON",
+   "class": "expense",
+   "prefix": false,
+   "amount": "344.92",
+   "expect_review": true
+  },
+  {
+   "description": "INTUIT *QBOOKS ONLINE",
+   "class": "expense",
+   "prefix": false,
+   "amount": "85.00",
+   "expected": "6100"
+  },
+  {
+   "description": "NETFLIX.COM",
+   "class": "owner",
+   "prefix": false,
+   "amount": "20.99",
+   "expected": "2400"
+  },
+  {
+   "description": "AMZN MKTP CA*2K4L19",
+   "class": "expense",
+   "prefix": false,
+   "amount": "132.47",
+   "expect_review": true
+  },
+  {
+   "description": "UBER *TRIP",
+   "class": "expense",
+   "prefix": false,
+   "amount": "18.40",
+   "expected": "6120"
+  },
+  {
+   "description": "CANADA POST",
+   "class": "expense",
+   "prefix": false,
+   "amount": "24.50",
+   "expected": "6160"
+  },
+  {
+   "description": "ANNUAL FEE",
+   "class": "expense",
+   "prefix": false,
+   "amount": "120.00",
+   "expected": "6010"
+  }
+ ],
+ "expected_accounts": [
+  {
+   "code": "1000",
+   "name": "Petty Cash"
+  },
+  {
+   "code": "1010",
+   "name": "Chequing ••4821"
+  },
+  {
+   "name": "Savings ••7710"
+  },
+  {
+   "name": "Square Clearing"
+  },
+  {
+   "name": "Uber Eats Clearing"
+  },
+  {
+   "code": "1200",
+   "name": "Inventory"
+  },
+  {
+   "code": "1300",
+   "name": "Prepaid Expenses"
+  },
+  {
+   "code": "1500",
+   "name": "Kitchen & Café Equipment"
+  },
+  {
+   "code": "1510",
+   "name": "Accumulated Depreciation"
+  },
+  {
+   "code": "1520",
+   "name": "Furniture & Fixtures"
+  },
+  {
+   "code": "1550",
+   "name": "Leasehold Improvements"
+  },
+  {
+   "code": "2000",
+   "name": "Accounts Payable"
+  },
+  {
+   "name": "Visa Business ••3307"
+  },
+  {
+   "code": "2210",
+   "name": "GST/HST Payable"
+  },
+  {
+   "code": "2300",
+   "name": "Payroll Liabilities"
+  },
+  {
+   "code": "2350",
+   "name": "Tips Payable"
+  },
+  {
+   "code": "2400",
+   "name": "Due to Shareholder"
+  },
+  {
+   "code": "2500",
+   "name": "Loan Payable"
+  },
+  {
+   "code": "3000",
+   "name": "Share Capital"
+  },
+  {
+   "code": "3900",
+   "name": "Retained Earnings"
+  },
+  {
+   "code": "4000",
+   "name": "Food & Beverage Sales"
+  },
+  {
+   "code": "4050",
+   "name": "Delivery Platform Sales"
+  },
+  {
+   "name": "Catering Sales"
+  },
+  {
+   "code": "4090",
+   "name": "Refunds, Discounts & Chargebacks"
+  },
+  {
+   "code": "4900",
+   "name": "Interest & Other Income"
+  },
+  {
+   "code": "5000",
+   "name": "Food Purchases"
+  },
+  {
+   "code": "5010",
+   "name": "Beverage & Coffee Purchases"
+  },
+  {
+   "code": "5020",
+   "name": "Packaging & Disposables"
+  },
+  {
+   "code": "6000",
+   "name": "Advertising & Marketing"
+  },
+  {
+   "code": "6010",
+   "name": "Bank Service Charges"
+  },
+  {
+   "code": "6020",
+   "name": "Merchant Processing Fees"
+  },
+  {
+   "code": "6030",
+   "name": "Interest Expense"
+  },
+  {
+   "code": "6040",
+   "name": "Insurance"
+  },
+  {
+   "code": "6070",
+   "name": "Professional Fees"
+  },
+  {
+   "code": "6080",
+   "name": "Rent & Occupancy"
+  },
+  {
+   "code": "6090",
+   "name": "Repairs & Maintenance"
+  },
+  {
+   "code": "6100",
+   "name": "Software & Subscriptions"
+  },
+  {
+   "code": "6110",
+   "name": "Telephone & Internet"
+  },
+  {
+   "code": "6130",
+   "name": "Utilities"
+  },
+  {
+   "code": "6150",
+   "name": "Wages & Salaries"
+  },
+  {
+   "code": "6155",
+   "name": "Employer Payroll Costs"
+  },
+  {
+   "code": "6200",
+   "name": "Cleaning & Janitorial"
+  },
+  {
+   "code": "6220",
+   "name": "Delivery Platform Commissions"
+  },
+  {
+   "code": "6900",
+   "name": "Depreciation Expense"
+  }
+ ],
+ "required_accounts": [
+  {
+   "statement": "bank:4821"
+  },
+  {
+   "statement": "credit_card:3307"
+  },
+  {
+   "name": "Square Clearing"
+  },
+  {
+   "name": "Uber Eats Clearing"
+  },
+  {
+   "name": "Savings ••7710"
+  },
+  {
+   "code": "1000"
+  }
+ ],
+ "expect_settlement": {
+  "processor": "Square",
+  "in_transit": 1
+ },
+ "expect_opening_from_statements": true
+}

@@ -6,10 +6,10 @@ import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 
-from . import ENGINE_VERSION, ingest, ledger, matching
+from . import ENGINE_VERSION, analytics, history, ingest, ledger, matching, settlement, sol
 from .categorize import Categorizer
 from .coa import Chart, INDUSTRIES, infer_industry
-from .findings import close_readiness, collect, insights
+from .findings import close_readiness, collect
 from .llm import ClaudeClient, LLMError
 from .models import Decision, Document, TrailStep, now_iso
 from .store import MemoryStore, Run
@@ -42,10 +42,11 @@ def process(run: Run, llm: ClaudeClient, memory: MemoryStore) -> None:
         _timed(run, "ingest", lambda: _ingest(run, llm))
         _timed(run, "verify", lambda: _verify(run))
         _timed(run, "match", lambda: _match(run))
-        _timed(run, "coa", lambda: _coa(run))
+        _timed(run, "coa", lambda: _coa(run, llm))
         _timed(run, "categorize", lambda: _categorize(run, llm, memory))
         _timed(run, "journal", lambda: _journal(run))
         _timed(run, "reconcile", lambda: _reconcile(run))
+        _timed(run, "analysis", lambda: _analysis(run, llm))
         run.status = "done"
         run.audit_note("pipeline", "Run complete", "All outputs are proposals; nothing was posted")
     except Exception as e:  # surfaced to the UI, never swallowed
@@ -79,9 +80,12 @@ def _ingest(run: Run, llm: ClaudeClient) -> str:
         try:
             if fmt_ in {"csv", "xlsx"}:
                 rows = ingest.read_csv_rows(data) if fmt_ == "csv" else ingest.read_xlsx_rows(data)
-                extractions[doc.id] = ingest.parse_table(rows, doc.filename)
+                ex = ingest.parse_any_table(rows, doc.filename)
+                extractions[doc.id] = ex
                 doc.method = f"{fmt_}-parser (deterministic, no AI cost)"
-                run.audit_note("ingest", f"Parsed {doc.filename}", f"{len(extractions[doc.id]['transactions'])} rows",
+                n = (len(ex.get("transactions") or []) or len(ex.get("payouts") or []) or len(ex.get("gl_rows") or [])
+                     or len((ex.get("financial_statement") or {}).get("lines") or []))
+                run.audit_note("ingest", f"Parsed {doc.filename}", f"{ex['document_type'].replace('_', ' ')}: {n} rows",
                                actor="table-parser")
             elif fmt_ in {"pdf", "png", "jpeg", "gif", "webp", "raster"}:
                 cached = None if llm.enabled else ingest.cached_sample_extraction(doc.sha256)
@@ -134,7 +138,7 @@ def _verify(run: Run) -> str:
         if doc.kind in {"bank_statement", "credit_card_statement"}:
             rows = [run.txn(t) for t in doc.txn_ids]
             doc.checks = check_statement(run.doc_statements[doc.id], rows, run.doc_printed_totals.get(doc.id, {}))
-        elif doc.kind in {"receipt", "invoice"} and doc.receipt_id:
+        elif doc.kind in {"receipt", "invoice", "sales_invoice"} and doc.receipt_id:
             doc.checks = check_receipt(run.receipt(doc.receipt_id), run.profile)
         fails += sum(1 for c in doc.checks if c.status == "fail")
     passed = sum(1 for d in run.documents for c in d.checks if c.status == "pass")
@@ -146,13 +150,22 @@ def _match(run: Run) -> str:
     run.match_stats = matching.dedupe(run)
     run.match_stats["transfer_pairs"] = matching.match_transfers(run)
     run.match_stats["receipts_matched"] = matching.match_receipts(run)
+    if run.payouts:
+        ps = settlement.match_payouts(run)
+        run.match_stats.update({"payouts_matched": ps["matched"], "payouts_in_transit": ps["in_transit"],
+                                "deposits_without_report": ps["unmatched_deposits"]})
+    if any(r.doc_kind == "sales_invoice" for r in run.receipts):
+        run.match_stats["customer_payments"] = settlement.match_sales_invoices(run)
+    locs = settlement.detect_locations(run)
     s = run.match_stats
-    run.audit_note("match", "Duplicates / transfers / receipts", _kv(s))
+    run.audit_note("match", "Duplicates / transfers / receipts / payouts", _kv(s)
+                   + (f" · locations: {', '.join(locs)}" if len(locs) > 1 else ""))
+    extra = f" · {s['payouts_matched']}/{s['payouts_matched'] + s['payouts_in_transit']} payout(s) matched" if run.payouts else ""
     return (f"{s['transfer_pairs']} transfer pair(s) · {s['receipts_matched']} receipt match(es) · "
-            f"{s['possible_duplicates']} possible duplicate(s)")
+            f"{s['possible_duplicates']} possible duplicate(s)" + extra)
 
 
-def _coa(run: Run) -> str:
+def _coa(run: Run, llm: ClaudeClient | None = None) -> str:
     descs = [t.description for t in run.txns] + [r.merchant for r in run.receipts] + \
             [ln.description for r in run.receipts for ln in r.lines]
     inferred = infer_industry(descs, run.profile.get("business_name", ""))
@@ -166,9 +179,17 @@ def _coa(run: Run) -> str:
     chart.seed_template()
     for sa in run.accounts.values():
         chart.add_statement_account(sa)
+    for proc in sorted({p.processor for p in run.payouts}):
+        chart.ensure(f"clearing:{proc}", f"{proc} payout report uploaded")
     run.chart = chart
     run.audit_note("coa", "Chart of accounts seeded", f"{run.industry['label']} template + {len(run.accounts)} statement account(s)")
-    return f"{run.industry['label']} ({run.industry['source']}) · {len(chart.accounts)} accounts"
+    h = history.apply_history(run, chart, llm) if (run.statements or run.gl_rows) else {}
+    extra = ""
+    if h:
+        extra = f" · {h['mapped']} prior-statement line(s) mapped"
+        if h.get("classifier", {}).get("rows"):
+            extra += f" · learned {h['classifier']['rows']} ledger rows"
+    return f"{run.industry['label']} ({run.industry['source']}) · {len(chart.accounts)} accounts" + extra
 
 
 def _categorize(run: Run, llm: ClaudeClient, memory: MemoryStore) -> str:
@@ -180,7 +201,8 @@ def _categorize(run: Run, llm: ClaudeClient, memory: MemoryStore) -> str:
     counts: dict[str, int] = {}
     for d in decided:
         counts[d.method] = counts.get(d.method, 0) + 1
-    names = {"transfer-match": "transfer match", "memory": "memory", "rule": "rules", "ai": "AI", "ai+rule": "AI + rule",
+    names = {"transfer-match": "transfer match", "ar-match": "invoice payment", "memory": "memory", "rule": "rules",
+             "history": "client history", "ai": "AI", "ai+rule": "AI + rule", "ai+research": "AI + research",
              "receipt+ai": "receipt + AI", "fallback": "unresolved", "human": "human"}
     parts = [f"{names.get(k, k)} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])]
     loose = [r.decision for r in run.receipts if r.status == "active" and not r.matched_txn_id and r.decision]
@@ -205,10 +227,31 @@ def _reconcile(run: Run) -> str:
     run.pnl = ledger.profit_and_loss(run.entries, chart)
     run.findings = collect(run, chart, run.entries, run.recon, run.pnl)
     run.readiness = close_readiness(run, chart, run.entries, run.recon, run.findings)
-    run.insights = insights(run, chart, run.entries, run.pnl, run.recon)
+    run.by_location = ledger.pnl_by_location(run, run.entries, chart)
     _usage(run)
+    run.analytics = analytics.build(run)
+    if run.sol:  # after a human decision: the rules narrative refreshes; an AI narrative is flagged stale
+        if run.sol.get("source") == "ai":
+            run.sol["stale"] = run.sol.get("facts_hash") != sol.facts_hash(run.analytics)
+        else:
+            run.sol = sol.analyze(run, None)
     rec = sum(1 for r in run.recon if r["reconciled"])
     return f"{rec}/{len(run.recon)} accounts reconciled · {len(run.findings)} findings · readiness {run.readiness['score']}%"
+
+
+def _analysis(run: Run, llm: ClaudeClient) -> str:
+    run.sol = sol.analyze(run, llm)
+    v = run.sol.get("validation") or {}
+    return (f"{len(run.analytics.get('facts', []))} verified facts · "
+            + ("Claude narrative" if run.sol.get("source") == "ai" else "rules narrative")
+            + f" · {v.get('passed', 0)}/{v.get('checked', 0)} statements passed validation")
+
+
+def regenerate_sol(run: Run, llm: ClaudeClient) -> dict:
+    with run.lock:
+        run.sol = sol.analyze(run, llm)
+        run.version += 1
+        return run.sol
 
 
 def _usage(run: Run) -> None:

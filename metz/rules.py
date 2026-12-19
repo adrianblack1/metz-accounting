@@ -117,6 +117,10 @@ CATEGORY_MAP: dict[str, dict[str, tuple[str, float]]] = {
     "professional": {"*": ("6070", 0.86)},
     "cleaning": {"*": ("6200", 0.88)},
     "licenses": {"*": ("6170", 0.86)},
+    "equipment_rental": {"contractor_trades": ("5020", 0.9), "*": ("6180", 0.6)},
+    "workers_comp": {"*": ("6155", 0.9)},
+    "rent": {"*": ("6080", 0.9)},
+    "subcontractors": {"contractor_trades": ("5010", 0.86), "professional_services": ("5010", 0.86), "*": ("6070", 0.6)},
 }
 
 
@@ -211,6 +215,8 @@ def apply_rules(txn: Txn, ctx: RuleContext) -> RuleHit | None:
     # --- payment processors & delivery platforms: payouts go to clearing, never straight to sales ---
     for pat, name in PROCESSORS + DELIVERY:
         if pat.search(d):
+            if out and not MERCHANT_FEE.search(d) and "FEE" not in d and merchants.lookup(re.sub(r"PAYPAL ?\*?", "", d)):
+                break  # a purchase paid THROUGH the processor (e.g. PAYPAL *UPWORK): the merchant decides, below
             if inn:
                 code = chart.ensure(f"clearing:{name}", f"{name} payouts detected")
                 return RuleHit("R09", f"{name} payout", "processor_settlement", code, 0.95,

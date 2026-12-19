@@ -117,7 +117,103 @@ RECEIPTS = {
                   ("Espresso x2", "2", "7.00", True)],
         "taxes": [("HST 13%", "13", "8.32")], "tip": "13.00", "pay": "MASTERCARD ••9921", "last4": "9921",
     },
+    # a SALES invoice issued by the café itself (accounts receivable), not yet paid at month end
+    "invoice_INV-2026-118_lakeview_dental.png": {
+        "kind": "invoice", "merchant": HOLDER, "addr": ADDR, "tax_id": "74512 9087 RT0001", "date": "2026-11-18",
+        "number": "INV-2026-118", "bill_to": "Lakeview Dental Group", "due": "2026-12-18",
+        "lines": [("Catering - staff breakfast (40)", "1", "1240.00", True), ("Coffee service - 3 urns", "1", "285.00", True),
+                  ("Delivery & setup", "1", "75.00", True)],
+        "taxes": [("HST 13%", "13", "208.00")], "tip": None, "pay": "Terms: Net 30", "last4": None,
+    },
 }
+
+# ------------------------------------------------------------------ Square payout report (per location)
+SQUARE_SPLIT = {"Ossington": D("0.58"), "Queen West": D("0.42")}
+SQUARE_EXTRA = {("SQ261110", "Ossington"): {"refunds": D("42.50")},
+                ("SQ261117", "Queen West"): {"chargebacks": D("64.50")},
+                ("SQ261123", "Queen West"): {"refunds": D("18.75")}}
+SQUARE_IN_TRANSIT = ("2026-11-30", "SQ261130", D("1887.42"))  # deposited Dec 1 - not on the November statement
+
+
+def square_rows():
+    payouts = [(d, desc.split()[-1], D(a)) for d, desc, dirn, a in CHQ if desc.startswith("SQUARE")]
+    payouts.append(SQUARE_IN_TRANSIT)
+    rows = []
+    for date, pid, net in payouts:
+        first = (net * SQUARE_SPLIT["Ossington"]).quantize(D("0.01"))
+        for loc, n in (("Ossington", first), ("Queen West", net - first)):
+            ex = SQUARE_EXTRA.get((pid, loc), {})
+            refunds, cb = ex.get("refunds", D(0)), ex.get("chargebacks", D(0))
+            tips = (n * D("0.06")).quantize(D("0.01"))
+            net_sales = ((n + refunds + cb - tips * D("0.9735")) / (D("1.13") * D("0.9735"))).quantize(D("0.01"))
+            tax = (net_sales * D("0.13")).quantize(D("0.01"))
+            fees = net_sales + tax + tips - refunds - cb - n  # the processor's fee is the plug, as on a real report
+            disc = (net_sales * D("0.012")).quantize(D("0.01"))
+            rows.append([date, pid, loc, f"{net_sales + disc:.2f}", f"{disc:.2f}", f"{net_sales:.2f}", f"{tax:.2f}",
+                         f"{tips:.2f}", f"{refunds:.2f}", f"{cb:.2f}", f"{fees:.2f}", f"{n:.2f}"])
+    return rows
+
+
+BALANCE_SHEET = [  # section, line, amount (as at 2026-10-31, the day before the statements start)
+    ("Assets", "Cash - Lakeshore Business Chequing 4821", "18450.32"),
+    ("Assets", "Lakeshore Savings 7710", "10000.00"),
+    ("Assets", "Petty cash", "300.00"),
+    ("Assets", "Inventory - food and beverage", "4250.00"),
+    ("Assets", "Prepaid insurance", "1560.00"),
+    ("Assets", "Kitchen & café equipment", "48900.00"),
+    ("Assets", "Accumulated depreciation - equipment", "(12225.00)"),
+    ("Assets", "Leasehold improvements", "36000.00"),
+    ("Liabilities", "Accounts payable and accrued liabilities", "3412.18"),
+    ("Liabilities", "Lakeshore Visa Business 3307", "1842.16"),
+    ("Liabilities", "HST payable", "3912.00"),
+    ("Liabilities", "Payroll source deductions payable", "2184.33"),
+    ("Liabilities", "Due to shareholder", "15000.00"),
+    ("Liabilities", "BDC term loan (7.20%)", "52400.00"),
+    ("Equity", "Share capital", "100.00"),
+    ("Equity", "Retained earnings", "28384.65"),
+]
+INCOME_STATEMENT = [  # heading or (line, amount) - year ended 2025-12-31
+    "Revenue", ("Food & beverage sales", "300400.00"), ("Delivery platform sales", "16850.00"),
+    ("Catering sales", "9400.00"), ("Refunds & discounts", "(3120.00)"),
+    "Cost of sales", ("Food purchases", "61450.00"), ("Coffee & beverage purchases", "22180.00"),
+    ("Packaging & disposables", "8960.00"),
+    "Operating expenses", ("Wages & salaries", "113800.00"), ("Employer payroll costs", "9420.00"), ("Rent", "50400.00"),
+    ("Utilities", "7850.00"), ("Merchant processing fees", "6980.00"), ("Delivery platform commissions", "4720.00"),
+    ("Insurance", "3720.00"), ("Repairs & maintenance", "2940.00"), ("Advertising & marketing", "2100.00"),
+    ("Telephone & internet", "1560.00"), ("Software & subscriptions", "1380.00"), ("Bank charges", "610.00"),
+    ("Interest on BDC loan", "3980.00"), ("Professional fees", "3600.00"), ("Depreciation", "7780.00"),
+    ("Office supplies", "640.00"),
+    "Other income", ("Interest income", "42.00"),
+]
+GL_HISTORY = [  # description, account, months (1-10) that have it, base amount, location ("" = shared)
+    ("PAD SYSCO TORONTO INV", "5000 Food Purchases", range(1, 11), "1180.00", "Ossington"),
+    ("PAD NORTHGATE FOODSERVICE", "5000 Food Purchases", range(1, 11), "640.00", "Queen West"),
+    ("MAPLE DAIRY CO PAD", "5000 Food Purchases", range(1, 11), "512.00", "Queen West"),
+    ("EMBER COFFEE ROASTERS", "5010 Coffee & Beverage Purchases", range(1, 11), "820.00", ""),
+    ("ULINE CANADA", "5020 Packaging & Disposables", (2, 4, 6, 8, 10), "398.00", ""),
+    ("KINGSWAY PROPERTIES RENT", "6080 Rent", range(1, 11), "4200.00", "Ossington"),
+    ("TORONTO HYDRO PAD", "6130 Utilities", range(1, 11), "371.00", "Ossington"),
+    ("ROGERS BUSINESS INTERNET", "6110 Telephone & Internet", range(1, 11), "129.95", ""),
+    ("ZENITH BUSINESS INSURANCE", "6040 Insurance", range(1, 11), "312.40", ""),
+    ("WAGEPOINT PAYROLL", "6150 Wages & Salaries", range(1, 11), "4700.00", ""),
+    ("E-TRANSFER TO J MORALES", "6090 Repairs & Maintenance", (2, 5, 7, 9), "520.00", "Queen West"),
+    ("AMZN MKTP CA*", "6060 Office Supplies", (3, 6, 9), "88.00", ""),
+    ("HARBOURVIEW WHOLESALE #212 TORONTO ON", "5000 Food Purchases", (4, 7, 10), "295.00", "Queen West"),
+    ("SQUARE CANADA DEPOSIT", "4000 Food & Beverage Sales", (1, 2), "2100.00", ""),  # previous bookkeeper's shortcut
+]
+
+
+def gl_rows():
+    rows = []
+    for desc, acct, months, base, loc in GL_HISTORY:
+        for i, m in enumerate(months):
+            amt = D(base) + D(i % 3) * D("17.35")
+            day = 3 + (sum(map(ord, desc)) + i) % 24
+            d = f"2026-{m:02d}-{day:02d}"
+            ref = f"{desc}{'2K' + str(m) + 'Q' if desc.endswith('*') else ''}{' ' + str(88000 + 37 * m) if 'INV' in desc else ''}"
+            dr, cr = (f"{amt:.2f}", "") if not acct.startswith("4") else ("", f"{amt:.2f}")
+            rows.append([d, acct, ref, loc, dr, cr])
+    return sorted(rows)
 
 
 # ------------------------------------------------------------------ tiny PDF writer
@@ -285,6 +381,9 @@ def receipt_image(path: Path, spec: dict) -> dict:
     rows.append(("center", f"GST/HST # {spec['tax_id']}", fs))
     rows.append(("center", ("INVOICE " if spec["kind"] == "invoice" else "") + spec["number"], fs))
     rows.append(("center", f"Date: {spec['date']}", fs))
+    if spec.get("bill_to"):
+        rows.append(("center", f"BILL TO: {spec['bill_to']}", f))
+        rows.append(("center", f"Due: {spec['due']}", fs))
     rows.append(("rule", "", f))
     subtotal = D(0)
     for desc, qty, amt, taxable in spec["lines"]:
@@ -333,8 +432,9 @@ def receipt_image(path: Path, spec: dict) -> dict:
                     "line_items": [{"description": d_, "quantity": q_, "amount": a_, "tax_code": "H" if t_ else "Z", "taxable": t_}
                                    for d_, q_, a_, t_ in spec["lines"]],
                     "subtotal": f"{subtotal:.2f}", "taxes": [{"label": l_, "rate": r_, "amount": a_} for l_, r_, a_ in spec["taxes"]],
-                    "tip": spec["tip"], "total": f"{total:.2f}", "payment_method": spec["pay"], "card_last4": spec["last4"]},
-        "notes": [],
+                    "tip": spec["tip"], "total": f"{total:.2f}", "payment_method": spec["pay"], "card_last4": spec["last4"],
+                    "bill_to": spec.get("bill_to"), "due_date": spec.get("due")},
+        "payouts": [], "financial_statement": None, "notes": [],
     }
 
 
@@ -361,6 +461,31 @@ def main():
             a = D(amt)
             bal += a if dirn == "in" else -a
             w.writerow([d, desc, amt if dirn == "out" else "", amt if dirn == "in" else "", f"{bal:.2f}"])
+    with open(OUT / "square_payouts_2026-11.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["Square - Payout summary"])
+        w.writerow([HOLDER])
+        w.writerow(["Period: 2026-11-01 to 2026-11-30"])
+        w.writerow([])
+        w.writerow(["Payout Date", "Payout ID", "Location", "Gross Sales", "Discounts", "Net Sales", "Tax", "Tips",
+                    "Refunds", "Chargebacks", "Fees", "Net Payout"])
+        w.writerows(square_rows())
+    with open(OUT / "northside_balance_sheet_2026-10-31.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerows([[HOLDER], ["Balance Sheet"], ["As at October 31, 2026"], ["Unaudited - previous bookkeeper"], []])
+        w.writerow(["Section", "Account", "Amount"])
+        w.writerows(BALANCE_SHEET)
+    with open(OUT / "northside_income_statement_FY2025.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerows([[HOLDER], ["Income Statement"], ["For the year ended December 31, 2025"], []])
+        w.writerow(["Account", "FY2025"])
+        for row in INCOME_STATEMENT:
+            w.writerow([row, ""] if isinstance(row, str) else list(row))
+    with open(OUT / "northside_general_ledger_2026-01_to_10.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerows([[HOLDER], ["General Ledger - detail (export)"], ["January 1 to October 31, 2026"], []])
+        w.writerow(["Date", "Account", "Description", "Location", "Debit", "Credit"])
+        w.writerows(gl_rows())
     for name, extraction in outputs.items():
         sha = hashlib.sha256((OUT / name).read_bytes()).hexdigest()
         (CACHE / f"{sha}.json").write_text(json.dumps(extraction, indent=1), encoding="utf-8")
