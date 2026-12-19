@@ -1,0 +1,402 @@
+{
+ "document_type": "bank_statement",
+ "legibility": "clear",
+ "issuer": "Lakeshore Bank",
+ "statement": {
+  "account_holder": "Northside Caf\u00e9 Inc.",
+  "account_name": "Business Chequing",
+  "account_last4": "4821",
+  "currency": "CAD",
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30",
+  "opening_balance": "18450.32",
+  "closing_balance": "4512.09",
+  "total_money_in": "26990.37",
+  "total_money_out": "40928.60",
+  "balance_column_present": true
+ },
+ "transactions": [
+  {
+   "page": 1,
+   "row": 1,
+   "date": "2026-11-02",
+   "description": "SQUARE CANADA DEPOSIT SQ261102",
+   "amount": "2184.55",
+   "direction": "in",
+   "balance": "20634.87",
+   "raw_text": "Nov 02 SQUARE CANADA DEPOSIT SQ261102 2,184.55 20,634.87"
+  },
+  {
+   "page": 1,
+   "row": 2,
+   "date": "2026-11-02",
+   "description": "PAD SYSCO TORONTO INV 88213",
+   "amount": "1246.30",
+   "direction": "out",
+   "balance": "19388.57",
+   "raw_text": "Nov 02 PAD SYSCO TORONTO INV 88213 1,246.30 19,388.57"
+  },
+  {
+   "page": 1,
+   "row": 3,
+   "date": "2026-11-03",
+   "description": "KINGSWAY PROPERTIES RENT NOV",
+   "amount": "4200.00",
+   "direction": "out",
+   "balance": "15188.57",
+   "raw_text": "Nov 03 KINGSWAY PROPERTIES RENT NOV 4,200.00 15,188.57"
+  },
+  {
+   "page": 1,
+   "row": 4,
+   "date": "2026-11-03",
+   "description": "SQUARE CANADA DEPOSIT SQ261103",
+   "amount": "1642.10",
+   "direction": "in",
+   "balance": "16830.67",
+   "raw_text": "Nov 03 SQUARE CANADA DEPOSIT SQ261103 1,642.10 16,830.67"
+  },
+  {
+   "page": 1,
+   "row": 5,
+   "date": "2026-11-04",
+   "description": "TORONTO HYDRO PAD",
+   "amount": "386.42",
+   "direction": "out",
+   "balance": "16444.25",
+   "raw_text": "Nov 04 TORONTO HYDRO PAD 386.42 16,444.25"
+  },
+  {
+   "page": 1,
+   "row": 6,
+   "date": "2026-11-04",
+   "description": "E-TRANSFER FROM PRIYA SHAH",
+   "amount": "5000.00",
+   "direction": "in",
+   "balance": "21444.25",
+   "raw_text": "Nov 04 E-TRANSFER FROM PRIYA SHAH 5,000.00 21,444.25"
+  },
+  {
+   "page": 1,
+   "row": 7,
+   "date": "2026-11-05",
+   "description": "UBER EATS CANADA PAYOUT",
+   "amount": "612.88",
+   "direction": "in",
+   "balance": "22057.13",
+   "raw_text": "Nov 05 UBER EATS CANADA PAYOUT 612.88 22,057.13"
+  },
+  {
+   "page": 1,
+   "row": 8,
+   "date": "2026-11-05",
+   "description": "ROGERS BUSINESS INTERNET",
+   "amount": "129.95",
+   "direction": "out",
+   "balance": "21927.18",
+   "raw_text": "Nov 05 ROGERS BUSINESS INTERNET 129.95 21,927.18"
+  },
+  {
+   "page": 1,
+   "row": 9,
+   "date": "2026-11-06",
+   "description": "SQUARE CANADA DEPOSIT SQ261106",
+   "amount": "1975.40",
+   "direction": "in",
+   "balance": "23902.58",
+   "raw_text": "Nov 06 SQUARE CANADA DEPOSIT SQ261106 1,975.40 23,902.58"
+  },
+  {
+   "page": 1,
+   "row": 10,
+   "date": "2026-11-06",
+   "description": "ENBRIDGE GAS PAD",
+   "amount": "214.67",
+   "direction": "out",
+   "balance": "23687.91",
+   "raw_text": "Nov 06 ENBRIDGE GAS PAD 214.67 23,687.91"
+  },
+  {
+   "page": 1,
+   "row": 11,
+   "date": "2026-11-07",
+   "description": "WAGEPOINT PAYROLL",
+   "amount": "6842.19",
+   "direction": "out",
+   "balance": "16845.72",
+   "raw_text": "Nov 07 WAGEPOINT PAYROLL 6,842.19 16,845.72"
+  },
+  {
+   "page": 1,
+   "row": 12,
+   "date": "2026-11-09",
+   "description": "PAD SYSCO TORONTO INV 88402",
+   "amount": "1318.76",
+   "direction": "out",
+   "balance": "15526.96",
+   "raw_text": "Nov 09 PAD SYSCO TORONTO INV 88402 1,318.76 15,526.96"
+  },
+  {
+   "page": 1,
+   "row": 13,
+   "date": "2026-11-09",
+   "description": "PAD SYSCO TORONTO INV 88402",
+   "amount": "1318.76",
+   "direction": "out",
+   "balance": "14208.20",
+   "raw_text": "Nov 09 PAD SYSCO TORONTO INV 88402 1,318.76 14,208.20"
+  },
+  {
+   "page": 1,
+   "row": 14,
+   "date": "2026-11-10",
+   "description": "SQUARE CANADA DEPOSIT SQ261110",
+   "amount": "2410.03",
+   "direction": "in",
+   "balance": "16618.23",
+   "raw_text": "Nov 10 SQUARE CANADA DEPOSIT SQ261110 2,410.03 16,618.23"
+  },
+  {
+   "page": 1,
+   "row": 15,
+   "date": "2026-11-10",
+   "description": "BDC LOAN PAYMENT",
+   "amount": "1250.00",
+   "direction": "out",
+   "balance": "15368.23",
+   "raw_text": "Nov 10 BDC LOAN PAYMENT 1,250.00 15,368.23"
+  },
+  {
+   "page": 1,
+   "row": 16,
+   "date": "2026-11-12",
+   "description": "ONLINE TRANSFER TO SAVINGS 7710",
+   "amount": "2000.00",
+   "direction": "out",
+   "balance": "13368.23",
+   "raw_text": "Nov 12 ONLINE TRANSFER TO SAVINGS 7710 2,000.00 13,368.23"
+  },
+  {
+   "page": 1,
+   "row": 17,
+   "date": "2026-11-12",
+   "description": "BREWTECH EQUIPMENT LTD",
+   "amount": "3451.50",
+   "direction": "out",
+   "balance": "9916.73",
+   "raw_text": "Nov 12 BREWTECH EQUIPMENT LTD 3,451.50 9,916.73"
+  },
+  {
+   "page": 1,
+   "row": 18,
+   "date": "2026-11-13",
+   "description": "PAD NORTHGATE FOODSERVICE",
+   "amount": "675.19",
+   "direction": "out",
+   "balance": "9241.54",
+   "raw_text": "Nov 13 PAD NORTHGATE FOODSERVICE 675.19 9,241.54"
+  },
+  {
+   "page": 1,
+   "row": 19,
+   "date": "2026-11-13",
+   "description": "SQUARE CANADA DEPOSIT SQ261113",
+   "amount": "2098.77",
+   "direction": "in",
+   "balance": "11340.31",
+   "raw_text": "Nov 13 SQUARE CANADA DEPOSIT SQ261113 2,098.77 11,340.31"
+  },
+  {
+   "page": 1,
+   "row": 20,
+   "date": "2026-11-14",
+   "description": "BRANCH DEPOSIT CASH",
+   "amount": "1340.00",
+   "direction": "in",
+   "balance": "12680.31",
+   "raw_text": "Nov 14 BRANCH DEPOSIT CASH 1,340.00 12,680.31"
+  },
+  {
+   "page": 1,
+   "row": 21,
+   "date": "2026-11-15",
+   "description": "CRA GST/HST PAYMENT RT0001",
+   "amount": "3912.00",
+   "direction": "out",
+   "balance": "8768.31",
+   "raw_text": "Nov 15 CRA GST/HST PAYMENT RT0001 3,912.00 8,768.31"
+  },
+  {
+   "page": 1,
+   "row": 22,
+   "date": "2026-11-16",
+   "description": "ULINE CANADA",
+   "amount": "412.80",
+   "direction": "out",
+   "balance": "8355.51",
+   "raw_text": "Nov 16 ULINE CANADA 412.80 8,355.51"
+  },
+  {
+   "page": 1,
+   "row": 23,
+   "date": "2026-11-17",
+   "description": "ATM WITHDRAWAL 0034",
+   "amount": "200.00",
+   "direction": "out",
+   "balance": "8155.51",
+   "raw_text": "Nov 17 ATM WITHDRAWAL 0034 200.00 8,155.51"
+  },
+  {
+   "page": 1,
+   "row": 24,
+   "date": "2026-11-17",
+   "description": "SQUARE CANADA DEPOSIT SQ261117",
+   "amount": "2267.35",
+   "direction": "in",
+   "balance": "10422.86",
+   "raw_text": "Nov 17 SQUARE CANADA DEPOSIT SQ261117 2,267.35 10,422.86"
+  },
+  {
+   "page": 1,
+   "row": 25,
+   "date": "2026-11-18",
+   "description": "E-TRANSFER TO J MORALES",
+   "amount": "650.00",
+   "direction": "out",
+   "balance": "9772.86",
+   "raw_text": "Nov 18 E-TRANSFER TO J MORALES 650.00 9,772.86"
+  },
+  {
+   "page": 1,
+   "row": 26,
+   "date": "2026-11-19",
+   "description": "UBER EATS CANADA PAYOUT",
+   "amount": "588.14",
+   "direction": "in",
+   "balance": "10361.00",
+   "raw_text": "Nov 19 UBER EATS CANADA PAYOUT 588.14 10,361.00"
+  },
+  {
+   "page": 1,
+   "row": 27,
+   "date": "2026-11-20",
+   "description": "CRA PAYROLL PD7A",
+   "amount": "2184.33",
+   "direction": "out",
+   "balance": "8176.67",
+   "raw_text": "Nov 20 CRA PAYROLL PD7A 2,184.33 8,176.67"
+  },
+  {
+   "page": 2,
+   "row": 28,
+   "date": "2026-11-20",
+   "description": "ZENITH BUSINESS INSURANCE",
+   "amount": "312.40",
+   "direction": "out",
+   "balance": "7864.27",
+   "raw_text": "Nov 20 ZENITH BUSINESS INSURANCE 312.40 7,864.27"
+  },
+  {
+   "page": 2,
+   "row": 29,
+   "date": "2026-11-21",
+   "description": "WAGEPOINT PAYROLL",
+   "amount": "6915.62",
+   "direction": "out",
+   "balance": "948.65",
+   "raw_text": "Nov 21 WAGEPOINT PAYROLL 6,915.62 948.65"
+  },
+  {
+   "page": 2,
+   "row": 30,
+   "date": "2026-11-22",
+   "description": "LAKESHORE VISA PAYMENT 3307",
+   "amount": "1842.16",
+   "direction": "out",
+   "balance": "-893.51",
+   "raw_text": "Nov 22 LAKESHORE VISA PAYMENT 3307 1,842.16 -893.51"
+  },
+  {
+   "page": 2,
+   "row": 31,
+   "date": "2026-11-23",
+   "description": "SQUARE CANADA DEPOSIT SQ261123",
+   "amount": "2356.90",
+   "direction": "in",
+   "balance": "1463.39",
+   "raw_text": "Nov 23 SQUARE CANADA DEPOSIT SQ261123 2,356.90 1,463.39"
+  },
+  {
+   "page": 2,
+   "row": 32,
+   "date": "2026-11-24",
+   "description": "STAPLES #142",
+   "amount": "64.37",
+   "direction": "out",
+   "balance": "1399.02",
+   "raw_text": "Nov 24 STAPLES #142 64.37 1,399.02"
+  },
+  {
+   "page": 2,
+   "row": 33,
+   "date": "2026-11-25",
+   "description": "EMBER COFFEE ROASTERS",
+   "amount": "842.00",
+   "direction": "out",
+   "balance": "557.02",
+   "raw_text": "Nov 25 EMBER COFFEE ROASTERS 842.00 557.02"
+  },
+  {
+   "page": 2,
+   "row": 34,
+   "date": "2026-11-26",
+   "description": "SQUARE CANADA DEPOSIT SQ261126",
+   "amount": "1998.65",
+   "direction": "in",
+   "balance": "2555.67",
+   "raw_text": "Nov 26 SQUARE CANADA DEPOSIT SQ261126 1,998.65 2,555.67"
+  },
+  {
+   "page": 2,
+   "row": 35,
+   "date": "2026-11-27",
+   "description": "MAPLE DAIRY CO PAD",
+   "amount": "534.18",
+   "direction": "out",
+   "balance": "2021.49",
+   "raw_text": "Nov 27 MAPLE DAIRY CO PAD 534.18 2,021.49"
+  },
+  {
+   "page": 2,
+   "row": 36,
+   "date": "2026-11-28",
+   "description": "SQUARE CANADA DEPOSIT SQ261128",
+   "amount": "2512.48",
+   "direction": "in",
+   "balance": "4533.97",
+   "raw_text": "Nov 28 SQUARE CANADA DEPOSIT SQ261128 2,512.48 4,533.97"
+  },
+  {
+   "page": 2,
+   "row": 37,
+   "date": "2026-11-30",
+   "description": "MONTHLY PLAN FEE",
+   "amount": "25.00",
+   "direction": "out",
+   "balance": "4508.97",
+   "raw_text": "Nov 30 MONTHLY PLAN FEE 25.00 4,508.97"
+  },
+  {
+   "page": 2,
+   "row": 38,
+   "date": "2026-11-30",
+   "description": "INTEREST PAID",
+   "amount": "3.12",
+   "direction": "in",
+   "balance": "4512.09",
+   "raw_text": "Nov 30 INTEREST PAID 3.12 4,512.09"
+  }
+ ],
+ "receipt": null,
+ "notes": []
+}

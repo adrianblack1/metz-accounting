@@ -1,0 +1,3 @@
+# Runtime: Python 3.10+. The server itself uses only the standard library.
+anthropic          # official Claude SDK - without it the app runs in rules-only mode
+Pillow>=10         # downscales / rotates large phone photos before extraction (optional)

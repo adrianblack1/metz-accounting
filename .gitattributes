@@ -1,0 +1,7 @@
+# Keep text files with LF line endings in the repo, whatever the editor's platform
+* text=auto
+*.png binary
+*.jpg binary
+*.pdf binary
+*.woff2 binary
+*.xlsx binary

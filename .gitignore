@@ -1,0 +1,18 @@
+# Secrets: API keys live in .env locally and in the host's environment settings when deployed
+.env
+.env.*
+!.env.example
+
+# Local state and environments
+data/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Editor and OS files, build output
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.zip

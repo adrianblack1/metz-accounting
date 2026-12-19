@@ -1,0 +1,79 @@
+{
+ "document_type": "receipt",
+ "legibility": "clear",
+ "issuer": "Harbourview Wholesale Club",
+ "statement": null,
+ "transactions": [],
+ "receipt": {
+  "merchant_name": "Harbourview Wholesale Club",
+  "merchant_address": "1210 Lake Shore Blvd E, Toronto ON",
+  "supplier_tax_id": "81234 5678 RT0001",
+  "date": "2026-11-08",
+  "invoice_number": "Trans 2120-0441-8817",
+  "currency": "CAD",
+  "line_items": [
+   {
+    "description": "Espresso Beans 2.27kg x2",
+    "quantity": "2",
+    "amount": "77.98",
+    "tax_code": "Z",
+    "taxable": false
+   },
+   {
+    "description": "Whole Milk 4L x6",
+    "quantity": "6",
+    "amount": "38.94",
+    "tax_code": "Z",
+    "taxable": false
+   },
+   {
+    "description": "Oat Milk Barista 1.89L x6",
+    "quantity": "6",
+    "amount": "25.74",
+    "tax_code": "Z",
+    "taxable": false
+   },
+   {
+    "description": "Paper Cups 12oz 500ct",
+    "quantity": "1",
+    "amount": "54.99",
+    "tax_code": "H",
+    "taxable": true
+   },
+   {
+    "description": "Paper Towels 12pk",
+    "quantity": "1",
+    "amount": "24.99",
+    "tax_code": "H",
+    "taxable": true
+   },
+   {
+    "description": "Bluetooth Speaker",
+    "quantity": "1",
+    "amount": "79.99",
+    "tax_code": "H",
+    "taxable": true
+   },
+   {
+    "description": "Kids Snack Variety 48ct",
+    "quantity": "1",
+    "amount": "21.49",
+    "tax_code": "Z",
+    "taxable": false
+   }
+  ],
+  "subtotal": "324.12",
+  "taxes": [
+   {
+    "label": "HST 13%",
+    "rate": "13",
+    "amount": "20.80"
+   }
+  ],
+  "tip": null,
+  "total": "344.92",
+  "payment_method": "VISA \u2022\u20223307",
+  "card_last4": "3307"
+ },
+ "notes": []
+}

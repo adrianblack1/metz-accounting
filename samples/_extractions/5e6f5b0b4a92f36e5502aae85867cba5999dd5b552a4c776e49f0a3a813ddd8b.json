@@ -1,0 +1,51 @@
+{
+ "document_type": "receipt",
+ "legibility": "clear",
+ "issuer": "The Gilded Fork Bistro",
+ "statement": null,
+ "transactions": [],
+ "receipt": {
+  "merchant_name": "The Gilded Fork Bistro",
+  "merchant_address": "77 Dundas St W, Toronto ON",
+  "supplier_tax_id": "70011 2233 RT0001",
+  "date": "2026-11-20",
+  "invoice_number": "Check #4471",
+  "currency": "CAD",
+  "line_items": [
+   {
+    "description": "Lunch special x2",
+    "quantity": "2",
+    "amount": "48.00",
+    "tax_code": "H",
+    "taxable": true
+   },
+   {
+    "description": "Sparkling water x2",
+    "quantity": "2",
+    "amount": "9.00",
+    "tax_code": "H",
+    "taxable": true
+   },
+   {
+    "description": "Espresso x2",
+    "quantity": "2",
+    "amount": "7.00",
+    "tax_code": "H",
+    "taxable": true
+   }
+  ],
+  "subtotal": "64.00",
+  "taxes": [
+   {
+    "label": "HST 13%",
+    "rate": "13",
+    "amount": "8.32"
+   }
+  ],
+  "tip": "13.00",
+  "total": "85.32",
+  "payment_method": "MASTERCARD \u2022\u20229921",
+  "card_last4": "9921"
+ },
+ "notes": []
+}

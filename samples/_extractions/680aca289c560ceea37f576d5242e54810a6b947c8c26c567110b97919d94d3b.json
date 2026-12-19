@@ -1,0 +1,93 @@
+{
+ "document_type": "invoice",
+ "legibility": "clear",
+ "issuer": "Northgate Foodservice Ltd.",
+ "statement": null,
+ "transactions": [],
+ "receipt": {
+  "merchant_name": "Northgate Foodservice Ltd.",
+  "merchant_address": "88 Industry St, Toronto ON",
+  "supplier_tax_id": "79823 4561 RT0001",
+  "date": "2026-11-13",
+  "invoice_number": "NFS-55812",
+  "currency": "CAD",
+  "line_items": [
+   {
+    "description": "Croissant dough, frozen (case) x2",
+    "quantity": "2",
+    "amount": "129.00",
+    "tax_code": "Z",
+    "taxable": false
+   },
+   {
+    "description": "Butter unsalted 454g x12",
+    "quantity": "12",
+    "amount": "75.00",
+    "tax_code": "Z",
+    "taxable": false
+   },
+   {
+    "description": "Eggs free-range (dozen) x15",
+    "quantity": "15",
+    "amount": "87.00",
+    "tax_code": "Z",
+    "taxable": false
+   },
+   {
+    "description": "Flour all-purpose 20kg x2",
+    "quantity": "2",
+    "amount": "56.80",
+    "tax_code": "Z",
+    "taxable": false
+   },
+   {
+    "description": "Smoked salmon 1kg x3",
+    "quantity": "3",
+    "amount": "128.70",
+    "tax_code": "Z",
+    "taxable": false
+   },
+   {
+    "description": "Avocados (case)",
+    "quantity": "1",
+    "amount": "54.30",
+    "tax_code": "Z",
+    "taxable": false
+   },
+   {
+    "description": "Nitrile gloves (box) x4",
+    "quantity": "4",
+    "amount": "59.80",
+    "tax_code": "H",
+    "taxable": true
+   },
+   {
+    "description": "Degreaser 4L x2",
+    "quantity": "2",
+    "amount": "39.98",
+    "tax_code": "H",
+    "taxable": true
+   },
+   {
+    "description": "Sandwich wrap paper",
+    "quantity": "1",
+    "amount": "28.00",
+    "tax_code": "H",
+    "taxable": true
+   }
+  ],
+  "subtotal": "658.58",
+  "taxes": [
+   {
+    "label": "HST 13%",
+    "rate": "13",
+    "amount": "16.61"
+   }
+  ],
+  "tip": null,
+  "total": "675.19",
+  "payment_method": "Paid - pre-authorized debit",
+  "card_last4": null
+ },
+ "notes": []
+}

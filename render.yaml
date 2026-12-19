@@ -1,0 +1,24 @@
+# Render Blueprint - in Render: New > Blueprint > pick this GitHub repo. Steps: README, "Put it online".
+services:
+  - type: web
+    name: metz-accounting-demo
+    runtime: python
+    plan: free                  # sleeps after 15 min without visitors, ~1 min to wake; "starter" stays awake
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /api/health
+    autoDeploy: true            # every push to GitHub redeploys
+    envVars:
+      - key: ANTHROPIC_API_KEY  # Render asks for it when you create the Blueprint; never commit it
+        sync: false
+      - key: METZ_DAILY_AI_BUDGET_USD   # AI spend cap per UTC day; after it, analyses run on rules only
+        value: "5"
+      - key: METZ_RUNS_PER_HOUR         # new analyses per visitor per hour
+        value: "10"
+      - key: METZ_MAX_CONCURRENT_RUNS
+        value: "2"
+      - key: METZ_MAX_UPLOAD_MB         # all files in one analysis; keeps the 512 MB free instance safe
+        value: "20"
+      - key: METZ_MAX_STORED_MB         # uploaded files kept in memory across recent analyses
+        value: "120"
+      # Optional: add DEMO_ACCESS_CODE under Environment to require a code before anyone can run an analysis.
